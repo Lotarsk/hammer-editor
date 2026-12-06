@@ -40,6 +40,7 @@ import com.darkrockstudios.apps.hammer.utilities.ServerResult
 import com.darkrockstudios.apps.hammer.utilities.truncateToUtcDay
 import com.github.aymanizz.ktori18n.R
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.htmx.hx
 import io.ktor.server.mustache.MustacheContent
@@ -184,7 +185,11 @@ fun Route.storyPage(
 						call.coAuthorPanelModel(projectMemberRepository, session.userId, projectId, projectNameForUrl, hasPenName)
 					)
 					if (numericProjectId != null) {
-						model.putAll(call.kudosPanelModel(storyKudosRepository, numericProjectId, isPublished, model))
+						val kudosPanel = call.kudosPanelModel(storyKudosRepository, numericProjectId, isPublished, model)
+						model.putAll(kudosPanel)
+						// This visit has now seen them. Only moved when there were new ones, so an
+						// unchanged page keeps its ETag.
+						if (kudosPanel["hasNewKudosComments"] == true) storyKudosRepository.markCommentsSeen(numericProjectId)
 						model["matureWarningSetting"] = storyMatureWarningRepository.isOn(numericProjectId)
 						// Its own key: plainPage would drop this dashboard page's own header and footer.
 						model["plainPageSetting"] = storyPlainPageRepository.isPlain(numericProjectId)
@@ -311,32 +316,56 @@ fun Route.storyPage(
 				)
 			}
 
-			hx.post("/kudos-enabled") {
-				val session = call.sessions.requireUser()
-				val projectNameParam = call.parameters["projectName"]
-				if (projectNameParam.isNullOrBlank()) {
-					call.respond(HttpStatusCode.BadRequest)
-					return@post
-				}
+			/** The owner's kudos-panel controls: [change] applies the form, then the panel re-renders. */
+			fun Route.kudosPanelPost(
+				path: String,
+				change: suspend (projectRowId: Long, form: Parameters, path: Parameters) -> Unit,
+			) {
+				hx.post(path) {
+					val session = call.sessions.requireUser()
+					val projectNameParam = call.parameters["projectName"]
+					if (projectNameParam.isNullOrBlank()) {
+						call.respond(HttpStatusCode.BadRequest)
+						return@post
+					}
 
-				val project = projectsRepository.findProjectByUrlSegment(session.userId, projectNameParam)
-				val numericProjectId = project?.let {
-					projectsRepository.findProjectRowId(session.userId, ProjectId(it.uuid))
-				}
-				if (project == null || numericProjectId == null) {
-					call.respond(HttpStatusCode.NotFound)
-					return@post
-				}
+					val project = projectsRepository.findProjectByUrlSegment(session.userId, projectNameParam)
+					val numericProjectId = project?.let {
+						projectsRepository.findProjectRowId(session.userId, ProjectId(it.uuid))
+					}
+					if (project == null || numericProjectId == null) {
+						call.respond(HttpStatusCode.NotFound)
+						return@post
+					}
 
-				val enabled = call.receiveParameters()["enabled"] == "true"
-				storyKudosRepository.setEnabled(numericProjectId, enabled)
+					val form = call.receiveParameters()
+					change(numericProjectId, form, call.parameters)
 
-				val model = call.withDefaults(
-					mapOf("projectNameForUrl" to ProjectName.projectSegment(project.name, project.uuid))
-				)
-				val isPublished = projectAccessRepository.isPublished(session.userId, ProjectId(project.uuid))
-				model.putAll(call.kudosPanelModel(storyKudosRepository, numericProjectId, isPublished, model))
-				call.respond(MustacheContent("partials/story-kudos-panel.mustache", model))
+					val model = call.withDefaults(
+						mapOf("projectNameForUrl" to ProjectName.projectSegment(project.name, project.uuid))
+					)
+					val isPublished = projectAccessRepository.isPublished(session.userId, ProjectId(project.uuid))
+					// The panel sends back the cutoff it was rendered with, so this visit's new marks stay.
+					val commentsSince = form["commentsSince"]?.toLongOrNull()?.let { Instant.fromEpochMilliseconds(it) }
+					model.putAll(
+						call.kudosPanelModel(storyKudosRepository, numericProjectId, isPublished, model, commentsSince)
+					)
+					call.respond(MustacheContent("partials/story-kudos-panel.mustache", model))
+				}
+			}
+
+			kudosPanelPost("/kudos-enabled") { projectRowId, form, _ ->
+				storyKudosRepository.setEnabled(projectRowId, form["enabled"] == "true")
+			}
+
+			// Little Dragon build: "Allow kudos without signing in".
+			kudosPanelPost("/kudos-anonymous") { projectRowId, form, _ ->
+				storyKudosRepository.setAllowsAnonymous(projectRowId, form["anonymous"] == "true")
+			}
+
+			// Little Dragon build: the author deletes a reader's comment.
+			kudosPanelPost("/kudos-comments/{commentId}/delete") { projectRowId, _, path ->
+				path["commentId"]?.toLongOrNull()?.let { storyKudosRepository.deleteComment(projectRowId, it) }
 			}
 
 			// An age warning in front of the published story and its private shares.

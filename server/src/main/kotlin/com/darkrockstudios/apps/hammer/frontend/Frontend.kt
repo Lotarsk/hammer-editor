@@ -249,6 +249,8 @@ fun Route.frontend() {
 		projectAccessRepository,
 		storyKudosRepository,
 		matureWarningGate,
+		storyReaderCollector,
+		clock,
 	)
 	if (serverConfig.richLinkPreviews) {
 		val ogImageService by inject<OgImageService>()

@@ -199,10 +199,11 @@ class CoAuthorStoryPageWebTest : WebEndToEndTest() {
 
 			val response = member.hxPost(kudosPath, "kind=prose")
 			assertEquals(HttpStatusCode.Forbidden, response.status)
-			assertEquals(
-				emptyList(),
-				database().serverDatabase.storyKudosQueries.kindsForUser(projectRowId(), accountId(memberEmail))
-					.executeAsList(),
+			// Little Dragon build: kudos are a tally on the story, so nothing was added to it.
+			assertEquals(0L, database().serverDatabase.storyKudosQueries.sendsForProject(projectRowId()).executeAsOne())
+			assertFalse(
+				database().serverDatabase.storyKudosQueries.hasGiven(projectRowId(), accountId(memberEmail))
+					.executeAsOne(),
 			)
 		}
 	}

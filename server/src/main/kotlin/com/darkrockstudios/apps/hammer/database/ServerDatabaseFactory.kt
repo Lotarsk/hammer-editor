@@ -21,6 +21,9 @@ import com.darkrockstudios.apps.hammer.Project_member
 import com.darkrockstudios.apps.hammer.Published_story_reader
 import com.darkrockstudios.apps.hammer.Review_request
 import com.darkrockstudios.apps.hammer.Review_suggestion
+import com.darkrockstudios.apps.hammer.Story_kudos_comment
+import com.darkrockstudios.apps.hammer.Story_kudos_comments_seen
+import com.darkrockstudios.apps.hammer.Story_kudos_visitor
 import com.darkrockstudios.apps.hammer.User_activity
 import com.darkrockstudios.apps.hammer.White_list
 
@@ -115,6 +118,15 @@ fun buildServerDatabase(driver: SqlDriver): ServerDatabase {
 		),
 		published_story_readerAdapter = Published_story_reader.Adapter(
 			day_bucketAdapter = instant,
+		),
+		story_kudos_visitorAdapter = Story_kudos_visitor.Adapter(
+			day_bucketAdapter = instant,
+		),
+		story_kudos_commentAdapter = Story_kudos_comment.Adapter(
+			created_atAdapter = instant,
+		),
+		story_kudos_comments_seenAdapter = Story_kudos_comments_seen.Adapter(
+			seen_atAdapter = instant,
 		),
 	)
 }

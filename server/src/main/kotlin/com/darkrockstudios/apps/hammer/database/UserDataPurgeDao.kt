@@ -33,12 +33,19 @@ class UserDataPurgeDao(
 			db.reviewSceneQueries.deleteAllForUser(userId)
 			db.reviewRequestQueries.deleteAllForUser(userId)
 
-			// Kudos this user gave on other authors' stories.
+			// That this user gave kudos on other authors' stories (what they picked is in the
+			// stories' tallies, with no link to them, and stays).
 			db.storyKudosQueries.deleteAllGivenByUser(userId)
 
 			// Everything hanging off the user's projects.
-			db.storyKudosQueries.deleteAllOnUserProjects(userId)
+			db.storyKudosQueries.deleteAllTalliesForUser(userId)
+			db.storyKudosQueries.deleteAllSendsForUser(userId)
+			db.storyKudosQueries.deleteAllGiversOnUserProjects(userId)
+			db.storyKudosQueries.deleteAllVisitorsForUser(userId)
 			db.storyKudosQueries.deleteAllOptOutsForUser(userId)
+			db.storyKudosQueries.deleteAllAnonymousForUser(userId)
+			db.storyKudosQueries.deleteAllCommentsForUser(userId)
+			db.storyKudosQueries.deleteAllCommentsSeenForUser(userId)
 			db.storyMatureWarningQueries.deleteAllForUser(userId)
 			db.storyPlainPageQueries.deleteAllForUser(userId)
 			db.storyContinuousPagesQueries.deleteAllForUser(userId)

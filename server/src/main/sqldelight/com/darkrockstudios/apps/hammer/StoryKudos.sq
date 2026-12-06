@@ -1,20 +1,45 @@
 import kotlin.time.Instant;
 
--- Kudos readers leave on a publicly published story: one row per (story, reader, chip).
--- The giver's id is only for dedup, editing picks, and purge; authors see aggregate
--- counts, never who gave what. `kind` is a stable key from the KudosKind enum.
-CREATE TABLE story_kudos (
+-- Little Dragon build: kudos are a tally on the story, not tied to any account. One row per (story,
+-- chip) holding how many times the chip was sent. `kind` is a stable key from the KudosKind enum.
+CREATE TABLE story_kudos_tally (
     project_id BIGINT NOT NULL,
-    user_id BIGINT NOT NULL,
     kind TEXT NOT NULL,
-    created_at TIMESTAMPTZ AS Instant NOT NULL DEFAULT NOW(),
-    CONSTRAINT story_kudos_kind_len CHECK (length(kind) BETWEEN 1 AND 32),
+    picks BIGINT NOT NULL,
+    CONSTRAINT story_kudos_tally_kind_len CHECK (length(kind) BETWEEN 1 AND 32),
     FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE,
-    FOREIGN KEY(user_id) REFERENCES account(id) ON DELETE CASCADE,
-    PRIMARY KEY (project_id, user_id, kind)
+    PRIMARY KEY (project_id, kind)
 );
 
-CREATE INDEX story_kudos_user_idx ON story_kudos (user_id);
+-- How many times kudos (one or more picks) were sent for the story: the author's "N kudos given".
+CREATE TABLE story_kudos_sent (
+    project_id BIGINT NOT NULL PRIMARY KEY,
+    sends BIGINT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE
+);
+
+-- That a signed-in reader has sent kudos on the story, so the block is offered to them only once,
+-- ever. What they picked goes into the tally with no link to them.
+CREATE TABLE story_kudos_giver (
+    project_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE,
+    FOREIGN KEY(user_id) REFERENCES account(id) ON DELETE CASCADE,
+    PRIMARY KEY (project_id, user_id)
+);
+
+CREATE INDEX story_kudos_giver_user_idx ON story_kudos_giver (user_id);
+
+-- That an anonymous visitor sent kudos on the story on a UTC day, by the read counter's visitor
+-- hash (daily salt + IP + browser + story), so they may send once a day. No IP is stored, and
+-- rows from earlier days are deleted as new sends arrive.
+CREATE TABLE story_kudos_visitor (
+    project_id BIGINT NOT NULL,
+    day_bucket TIMESTAMPTZ AS Instant NOT NULL,
+    visitor_hash TEXT NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE,
+    PRIMARY KEY (project_id, day_bucket, visitor_hash)
+);
 
 -- A row here means the author turned kudos off for the story.
 CREATE TABLE story_kudos_opt_out (
@@ -22,33 +47,96 @@ CREATE TABLE story_kudos_opt_out (
     FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE
 );
 
-kindsForUser:
-SELECT kind FROM story_kudos
-WHERE project_id = :projectId AND user_id = :userId;
+-- A row here means the author lets readers send kudos without signing in.
+CREATE TABLE story_kudos_anonymous (
+    project_id BIGINT NOT NULL PRIMARY KEY,
+    FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE
+);
 
-insertKudos:
-INSERT INTO story_kudos(project_id, user_id, kind)
-VALUES (:projectId, :userId, :kind)
-ON CONFLICT (project_id, user_id, kind) DO NOTHING;
+-- Additional comments sent with kudos (or on their own). Plain text, shown escaped, and only ever
+-- to the author. Stored against the story with no link to any account; author_name is what the
+-- reader chose to type, or null for anonymous.
+CREATE TABLE story_kudos_comment (
+    id BIGSERIAL PRIMARY KEY,
+    project_id BIGINT NOT NULL,
+    body TEXT NOT NULL,
+    author_name TEXT,
+    created_at TIMESTAMPTZ AS Instant NOT NULL,
+    CONSTRAINT story_kudos_comment_body_len CHECK (length(body) BETWEEN 1 AND 1000),
+    CONSTRAINT story_kudos_comment_name_len CHECK (author_name IS NULL OR length(author_name) BETWEEN 1 AND 100),
+    FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE
+);
 
-deleteKinds:
-DELETE FROM story_kudos
-WHERE project_id = :projectId AND user_id = :userId AND kind IN :kinds;
+CREATE INDEX story_kudos_comment_project_idx ON story_kudos_comment (project_id, created_at);
 
--- Soft-deleted givers are left out until the purge removes their rows. `kinds` is the
--- current chip set, so rows for retired chips never count.
-countsForProject:
-SELECT k.kind, count(*) AS givers
-FROM story_kudos k
-JOIN account a ON a.id = k.user_id
-WHERE k.project_id = :projectId AND a.deleted_at IS NULL AND k.kind IN :kinds
-GROUP BY k.kind;
+-- When the author last saw the story's comments, for "N new since your last visit".
+CREATE TABLE story_kudos_comments_seen (
+    project_id BIGINT NOT NULL PRIMARY KEY,
+    seen_at TIMESTAMPTZ AS Instant NOT NULL,
+    FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE
+);
 
-giverCountForProject:
-SELECT count(DISTINCT k.user_id)
-FROM story_kudos k
-JOIN account a ON a.id = k.user_id
-WHERE k.project_id = :projectId AND a.deleted_at IS NULL AND k.kind IN :kinds;
+-- Affects one row the first time the reader sends kudos on the story, none after.
+claimGiver:
+INSERT INTO story_kudos_giver(project_id, user_id)
+VALUES (:projectId, :userId)
+ON CONFLICT (project_id, user_id) DO NOTHING;
+
+hasGiven:
+SELECT EXISTS(SELECT 1 FROM story_kudos_giver WHERE project_id = :projectId AND user_id = :userId);
+
+-- Affects one row the first time the visitor sends kudos on the story that day, none after.
+claimVisitor:
+INSERT INTO story_kudos_visitor(project_id, day_bucket, visitor_hash)
+VALUES (:projectId, :dayBucket, :visitorHash)
+ON CONFLICT (project_id, day_bucket, visitor_hash) DO NOTHING;
+
+hasVisitorSent:
+SELECT EXISTS(
+    SELECT 1 FROM story_kudos_visitor
+    WHERE project_id = :projectId AND day_bucket = :dayBucket AND visitor_hash = :visitorHash
+);
+
+deleteVisitorsBefore:
+DELETE FROM story_kudos_visitor WHERE day_bucket < :dayBucket;
+
+addPick:
+INSERT INTO story_kudos_tally(project_id, kind, picks)
+VALUES (:projectId, :kind, 1)
+ON CONFLICT (project_id, kind) DO UPDATE SET picks = story_kudos_tally.picks + 1;
+
+addSend:
+INSERT INTO story_kudos_sent(project_id, sends)
+VALUES (:projectId, 1)
+ON CONFLICT (project_id) DO UPDATE SET sends = story_kudos_sent.sends + 1;
+
+insertComment:
+INSERT INTO story_kudos_comment(project_id, body, author_name, created_at)
+VALUES (:projectId, :body, :authorName, :createdAt);
+
+-- Newest first.
+commentsForProject:
+SELECT id, body, author_name, created_at FROM story_kudos_comment
+WHERE project_id = :projectId
+ORDER BY created_at DESC, id DESC;
+
+deleteComment:
+DELETE FROM story_kudos_comment WHERE id = :id AND project_id = :projectId;
+
+commentsSeenAt:
+SELECT seen_at FROM story_kudos_comments_seen WHERE project_id = :projectId;
+
+markCommentsSeen:
+INSERT INTO story_kudos_comments_seen(project_id, seen_at) VALUES (:projectId, :seenAt)
+ON CONFLICT (project_id) DO UPDATE SET seen_at = excluded.seen_at;
+
+-- `kinds` is the current chip set, so picks of retired chips never count.
+tallyForProject:
+SELECT kind, picks FROM story_kudos_tally
+WHERE project_id = :projectId AND kind IN :kinds;
+
+sendsForProject:
+SELECT COALESCE((SELECT sends FROM story_kudos_sent WHERE project_id = :projectId), 0);
 
 isOptedOut:
 SELECT EXISTS(SELECT 1 FROM story_kudos_opt_out WHERE project_id = :projectId);
@@ -60,13 +148,47 @@ ON CONFLICT (project_id) DO NOTHING;
 optIn:
 DELETE FROM story_kudos_opt_out WHERE project_id = :projectId;
 
-deleteAllGivenByUser:
-DELETE FROM story_kudos WHERE user_id = :userId;
+allowsAnonymous:
+SELECT EXISTS(SELECT 1 FROM story_kudos_anonymous WHERE project_id = :projectId);
 
-deleteAllOnUserProjects:
-DELETE FROM story_kudos
+allowAnonymous:
+INSERT INTO story_kudos_anonymous(project_id) VALUES (:projectId)
+ON CONFLICT (project_id) DO NOTHING;
+
+requireSignIn:
+DELETE FROM story_kudos_anonymous WHERE project_id = :projectId;
+
+deleteAllGivenByUser:
+DELETE FROM story_kudos_giver WHERE user_id = :userId;
+
+deleteAllTalliesForUser:
+DELETE FROM story_kudos_tally
+WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);
+
+deleteAllSendsForUser:
+DELETE FROM story_kudos_sent
+WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);
+
+deleteAllGiversOnUserProjects:
+DELETE FROM story_kudos_giver
+WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);
+
+deleteAllVisitorsForUser:
+DELETE FROM story_kudos_visitor
 WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);
 
 deleteAllOptOutsForUser:
 DELETE FROM story_kudos_opt_out
+WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);
+
+deleteAllAnonymousForUser:
+DELETE FROM story_kudos_anonymous
+WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);
+
+deleteAllCommentsForUser:
+DELETE FROM story_kudos_comment
+WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);
+
+deleteAllCommentsSeenForUser:
+DELETE FROM story_kudos_comments_seen
 WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);

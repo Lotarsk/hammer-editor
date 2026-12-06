@@ -88,6 +88,7 @@ import com.darkrockstudios.apps.hammer.frontend.CommunityStatsProvider
 import com.darkrockstudios.apps.hammer.frontend.og.OgImageRenderer
 import com.darkrockstudios.apps.hammer.frontend.og.OgImageService
 import com.darkrockstudios.apps.hammer.health.HealthService
+import com.darkrockstudios.apps.hammer.kudos.KudosSendLimiter
 import com.darkrockstudios.apps.hammer.kudos.StoryKudosRepository
 import com.darkrockstudios.apps.hammer.story.StoryMatureWarningRepository
 import com.darkrockstudios.apps.hammer.story.StoryPlainPageRepository
@@ -283,6 +284,7 @@ fun mainModule(
 	single<StoryReaderRepository>()
 	single<ReviewStatsRepository>()
 	single<LanguageToolStatsRepository>()
+	single { KudosSendLimiter(clock = get()) }
 	single<StoryKudosRepository>()
 	single<StoryMatureWarningRepository>()
 	single<StoryPlainPageRepository>()
