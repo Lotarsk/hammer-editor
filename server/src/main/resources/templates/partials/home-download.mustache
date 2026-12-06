@@ -12,6 +12,11 @@
 				<div class="dl__controls">
 					<select id="windows-format-select" class="dl__format"
 							aria-label="{{msg.home_download_format_windows}}">
+						<!-- Little Dragon's builds, served by this site at /download/. -->
+						<option value="ld-msi" data-icon="fa-solid fa-box"
+								data-url="/download/hammer.msi">
+							Little Dragon's Version - Installer (.msi)
+						</option>
 						<option value="store" data-icon="fa-brands fa-windows"
 								data-url="https://apps.microsoft.com/detail/9p84lm8qv5x6">
 							Microsoft Store
@@ -26,11 +31,11 @@
 						</option>
 					</select>
 					<a id="windows-download-btn"
-					   href="https://apps.microsoft.com/detail/9p84lm8qv5x6"
+					   href="/download/hammer.msi"
 					   aria-label="{{msg.home_download_link_windows}}"
 					   class="dl__btn"{{#analyticsEnabled}}
-					   data-track-event="download" data-track-platform="windows" data-track-format="store"{{/analyticsEnabled}}>
-						<i id="windows-download-icon" class="fa-brands fa-windows"></i>
+					   data-track-event="download" data-track-platform="windows" data-track-format="ld-msi"{{/analyticsEnabled}}>
+						<i id="windows-download-icon" class="fa-solid fa-box"></i>
 						<span>{{msg.home_download_link}}</span>
 					</a>
 				</div>
@@ -68,6 +73,10 @@
 				<div class="dl__controls">
 					<select id="linux-format-select" class="dl__format"
 							aria-label="{{msg.home_download_format_linux}}">
+						<option value="ld-deb" data-icon="fa-brands fa-debian"
+								data-url="/download/hammer.deb">
+							Little Dragon's Version - Debian / Ubuntu (.deb)
+						</option>
 						<option value="deb" data-icon="fa-brands fa-debian"
 								data-url="https://github.com/Darkrock-Studios/hammer-editor/releases/latest/download/hammer.deb">
 							Debian / Ubuntu (.deb)
@@ -106,10 +115,10 @@
 						</option>
 					</select>
 					<a id="linux-download-btn"
-					   href="https://github.com/Darkrock-Studios/hammer-editor/releases/latest/download/hammer.deb"
+					   href="/download/hammer.deb"
 					   aria-label="{{msg.home_download_link_linux}}"
 					   class="dl__btn"{{#analyticsEnabled}}
-					   data-track-event="download" data-track-platform="linux" data-track-format="deb"{{/analyticsEnabled}}>
+					   data-track-event="download" data-track-platform="linux" data-track-format="ld-deb"{{/analyticsEnabled}}>
 						<i id="linux-download-icon" class="fa-brands fa-debian"></i>
 						<span>{{msg.home_download_link}}</span>
 					</a>
@@ -122,6 +131,10 @@
 				<div class="dl__controls">
 					<select id="android-format-select" class="dl__format"
 							aria-label="{{msg.home_download_format_android}}">
+						<option value="ld-apk" data-icon="fa-brands fa-android"
+								data-url="/download/hammer.apk">
+							Little Dragon's Version (.apk)
+						</option>
 						<option value="playstore" data-icon="fa-brands fa-google-play"
 								data-url="https://play.google.com/store/apps/details?id=com.darkrockstudios.apps.hammer.android">
 							Google Play
@@ -136,11 +149,11 @@
 						</option>
 					</select>
 					<a id="android-download-btn"
-					   href="https://play.google.com/store/apps/details?id=com.darkrockstudios.apps.hammer.android"
+					   href="/download/hammer.apk"
 					   aria-label="{{msg.home_download_link_android}}"
 					   class="dl__btn"{{#analyticsEnabled}}
-					   data-track-event="download" data-track-platform="android" data-track-format="playstore"{{/analyticsEnabled}}>
-						<i id="android-download-icon" class="fa-brands fa-google-play"></i>
+					   data-track-event="download" data-track-platform="android" data-track-format="ld-apk"{{/analyticsEnabled}}>
+						<i id="android-download-icon" class="fa-brands fa-android"></i>
 						<span>{{msg.home_download_link}}</span>
 					</a>
 				</div>

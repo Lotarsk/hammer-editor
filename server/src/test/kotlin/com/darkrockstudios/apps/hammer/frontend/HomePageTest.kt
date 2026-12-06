@@ -194,6 +194,22 @@ class HomePageTest : BaseTest() {
 		assertContains(body, "<meta name=\"apple-itunes-app\" content=\"app-id=6770841038\">")
 	}
 
+	@Test
+	fun `GET offers Little Dragon's builds first, from this site`() = testApplication {
+		mockPageModelDependencies("")
+		configureApp()
+
+		val body = getHome().bodyAsText()
+
+		for ((platform, file) in listOf("windows" to "hammer.msi", "linux" to "hammer.deb", "android" to "hammer.apk")) {
+			val select = body.substringAfter("id=\"$platform-format-select\"").substringBefore("</select>")
+			assertContains(select.substringBefore("</option>"), "data-url=\"/download/$file\"")
+			assertContains(select.substringBefore("</option>"), "Little Dragon's Version")
+			val button = body.substringAfter("id=\"$platform-download-btn\"").substringBefore(">")
+			assertContains(button, "href=\"/download/$file\"")
+		}
+	}
+
 	private fun post(title: String, slug: String, vararg categories: String) = BlogPost(
 		title = title,
 		url = "https://blog.example.com/$slug",
