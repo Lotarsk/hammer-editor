@@ -1,5 +1,6 @@
 package com.darkrockstudios.apps.hammer.monitoring
 
+import com.darkrockstudios.apps.hammer.database.DailySalt
 import com.darkrockstudios.apps.hammer.database.PublishedStoryReaderDao
 import com.darkrockstudios.apps.hammer.e2e.util.SharedPostgresTestDatabase
 import com.darkrockstudios.apps.hammer.utils.BaseTest
@@ -38,7 +39,7 @@ class StoryReaderTest : BaseTest() {
 	}
 
 	@Test
-	fun `distinct visitors collapse per day and split on ip, user-agent, or story`() {
+	fun `distinct visitors collapse per day and split on ip, user-agent, or story`() = runTest {
 		val collector = StoryReaderCollector(clock)
 
 		// Same visitor of the same story in the same day collapses to one key.
@@ -53,7 +54,7 @@ class StoryReaderTest : BaseTest() {
 	}
 
 	@Test
-	fun `the same visitor hashes differently across days so they can't be linked`() {
+	fun `the same visitor hashes differently across days so they can't be linked`() = runTest {
 		val collector = StoryReaderCollector(clock)
 
 		collector.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A")
@@ -68,7 +69,7 @@ class StoryReaderTest : BaseTest() {
 	}
 
 	@Test
-	fun `a signed-in reader hashes the same on any day, IP or browser, and apart per story and account`() {
+	fun `a signed-in reader hashes the same on any day, IP or browser, and apart per story and account`() = runTest {
 		val collector = StoryReaderCollector(clock, readerKey = ByteArray(32) { 1 })
 
 		collector.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A", readerAccountId = 7L)
@@ -88,7 +89,7 @@ class StoryReaderTest : BaseTest() {
 	}
 
 	@Test
-	fun `a signed-in reader's hash depends on the server's key`() {
+	fun `a signed-in reader's hash depends on the server's key`() = runTest {
 		val ours = StoryReaderCollector(clock, readerKey = ByteArray(32) { 1 })
 		val another = StoryReaderCollector(clock, readerKey = ByteArray(32) { 2 })
 
@@ -99,7 +100,7 @@ class StoryReaderTest : BaseTest() {
 	}
 
 	@Test
-	fun `the collector sheds keys past its cap so a flood can't grow the set without bound`() {
+	fun `the collector sheds keys past its cap so a flood can't grow the set without bound`() = runTest {
 		val collector = StoryReaderCollector(clock, maxPendingKeys = 5)
 
 		// A flood of distinct visitor keys (varied user-agents) far exceeding the cap.
@@ -115,13 +116,75 @@ class StoryReaderTest : BaseTest() {
 	}
 
 	@Test
-	fun `a disabled collector records nothing`() {
+	fun `a disabled collector records nothing`() = runTest {
 		val collector = StoryReaderCollector(clock)
 		collector.setCollecting(false)
 
 		collector.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A")
 
 		assertEquals(0, collector.drainToKeys().size)
+	}
+
+	@Test
+	fun `a restart the same day hashes each visitor as before`() = runTest {
+		val store = DatabaseReaderSaltStore(PublishedStoryReaderDao(db))
+
+		val before = StoryReaderCollector(clock, saltStore = store)
+		before.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A")
+		val first = before.drainToKeys().single()
+
+		// A new collector is what a restarted server starts with.
+		val after = StoryReaderCollector(clock, saltStore = store)
+		after.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A")
+		val second = after.drainToKeys().single()
+
+		assertEquals(first, second)
+
+		// Persisted, the two reads are one reader.
+		val repo = StoryReaderRepository(PublishedStoryReaderDao(db))
+		repo.recordKeys(listOf(first, second))
+		assertEquals(1L, repo.totalReadersForProject(1L))
+	}
+
+	@Test
+	fun `a restart on a new day starts a new salt and replaces the stored one`() = runTest {
+		val dao = PublishedStoryReaderDao(db)
+		val store = DatabaseReaderSaltStore(dao)
+
+		val before = StoryReaderCollector(clock, saltStore = store)
+		before.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A")
+		val day1 = before.drainToKeys().single()
+		val day1Salt = dao.currentSalt()
+
+		clockNow = baseNow + 1.days
+		val after = StoryReaderCollector(clock, saltStore = store)
+		after.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A")
+		val day2 = after.drainToKeys().single()
+
+		assertNotEquals(day1.visitorHash, day2.visitorHash)
+		val day2Salt = dao.currentSalt()
+		assertNotEquals(day1Salt, day2Salt)
+		assertEquals(day1Salt!!.epochDay + 1, day2Salt!!.epochDay)
+	}
+
+	@Test
+	fun `an older day's salt never replaces the stored one`() = runTest {
+		val dao = PublishedStoryReaderDao(db)
+		dao.storeSalt(DailySalt(epochDay = 10, salt = "ten"))
+		dao.storeSalt(DailySalt(epochDay = 9, salt = "nine"))
+
+		assertEquals(DailySalt(epochDay = 10, salt = "ten"), dao.currentSalt())
+	}
+
+	@Test
+	fun `without a stored salt a restart counts the reader again`() = runTest {
+		// The upstream behaviour, kept by the in-memory store: each collector has its own salt.
+		val first = StoryReaderCollector(clock)
+		first.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A")
+		val second = StoryReaderCollector(clock)
+		second.record(projectId = 1L, clientIp = "1.1.1.1", userAgent = "UA-A")
+
+		assertNotEquals(first.drainToKeys().single().visitorHash, second.drainToKeys().single().visitorHash)
 	}
 
 	@Test

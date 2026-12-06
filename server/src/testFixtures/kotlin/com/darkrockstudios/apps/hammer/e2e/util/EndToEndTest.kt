@@ -151,6 +151,12 @@ abstract class EndToEndTest {
 		serverPort = runBlocking { server.engine.resolvedConnectors().first().port }
 	}
 
+	/** Stops the server and boots a new one on the same database and files, as a restart would. */
+	protected fun restartServer() {
+		server.stop(1000, 3000)
+		doStartServer()
+	}
+
 	private fun startServer(): EmbeddedServer<*, *> {
 		// Override the default database
 		val testModule = org.koin.dsl.module {

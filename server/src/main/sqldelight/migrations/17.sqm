@@ -1,0 +1,9 @@
+-- Migration 17 -> 18: keep today's reader salt across a restart (Little Dragon build). Mirrors the
+-- published_story_reader_salt table of PublishedStoryReader.sq for already-deployed databases.
+
+CREATE TABLE published_story_reader_salt (
+    id SMALLINT NOT NULL PRIMARY KEY DEFAULT 1,
+    epoch_day BIGINT NOT NULL,
+    salt TEXT NOT NULL,
+    CONSTRAINT published_story_reader_salt_single CHECK (id = 1)
+);

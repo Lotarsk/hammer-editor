@@ -1,6 +1,11 @@
 package com.darkrockstudios.apps.hammer.monitoring
 
+import com.darkrockstudios.apps.hammer.database.DailySalt
 import com.darkrockstudios.apps.hammer.utilities.truncateToUtcDay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.slf4j.LoggerFactory
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -15,9 +20,11 @@ import kotlin.time.Instant
  *
  * An anonymous reader has no account to dedup on, so each view is reduced to a
  * cookieless visitor hash: sha256(rotating daily salt + IP + user-agent + project id).
- * The salt is random bytes held only in memory and rotated every UTC day — never
- * persisted — so the hash can't be reversed to an IP nor linked across days. The raw
- * IP is consumed here and never stored.
+ * The salt is random bytes rotated every UTC day, so the hash can't be reversed to an IP
+ * nor linked across days. The raw IP is consumed here and never stored. Today's salt is
+ * kept in [saltStore] (the database, in the server) and overwritten at each rotation, so
+ * a restart during the day doesn't count every reader of that day again; only one day's
+ * salt is ever held.
  *
  * A signed-in reader is counted once per story, ever: their key is instead a keyed
  * hash (HMAC with [readerKey], the server secret) of the account and the story, which
@@ -37,16 +44,16 @@ class StoryReaderCollector(
 	private val clock: Clock,
 	private val readerKey: ByteArray = randomReaderKey(),
 	private val maxPendingKeys: Int = MAX_PENDING_KEYS,
+	private val saltStore: ReaderSaltStore = InMemoryReaderSaltStore(),
 ) {
 	@Volatile
 	private var collecting: Boolean = true
 
 	private val keys = ConcurrentHashMap.newKeySet<ReaderKey>()
 
-	private val saltLock = Any()
+	private val saltLock = Mutex()
 	private val random = SecureRandom()
-	private var saltEpochDay: Long = Long.MIN_VALUE
-	private lateinit var salt: String
+	private var salt: DailySalt? = null
 
 	/** Called by the maintenance job each tick to reflect the live config. */
 	fun setCollecting(enabled: Boolean) {
@@ -56,7 +63,7 @@ class StoryReaderCollector(
 	fun isCollecting(): Boolean = collecting
 
 	/** [readerAccountId] is the signed-in reader's account, or null for an anonymous visitor. */
-	fun record(projectId: Long, clientIp: String?, userAgent: String?, readerAccountId: Long? = null) {
+	suspend fun record(projectId: Long, clientIp: String?, userAgent: String?, readerAccountId: Long? = null) {
 		if (!collecting) return
 		// Backstop against a flood of distinct keys (e.g. someone hammering the read
 		// beacon with varied user-agents) growing the set without bound between the
@@ -87,14 +94,35 @@ class StoryReaderCollector(
 		return out
 	}
 
-	private fun currentSalt(epochDay: Long): String = synchronized(saltLock) {
-		if (epochDay != saltEpochDay) {
-			val bytes = ByteArray(SALT_BYTES)
-			random.nextBytes(bytes)
-			salt = bytes.toHex()
-			saltEpochDay = epochDay
+	/**
+	 * Today's salt: the one in memory, else the stored one if it is today's (after a restart),
+	 * else a new one, which is stored. A store that can't be reached costs only the restart
+	 * guarantee, never the read.
+	 */
+	private suspend fun currentSalt(epochDay: Long): String = saltLock.withLock {
+		salt?.takeIf { it.epochDay == epochDay }?.let { return it.salt }
+
+		val stored = guard("load") { saltStore.load() }?.takeIf { it.epochDay == epochDay }
+		val today = stored ?: DailySalt(epochDay, newSalt()).also { fresh ->
+			guard("store") { saltStore.store(fresh) }
 		}
-		salt
+		salt = today
+		today.salt
+	}
+
+	private fun newSalt(): String {
+		val bytes = ByteArray(SALT_BYTES)
+		random.nextBytes(bytes)
+		return bytes.toHex()
+	}
+
+	private suspend fun <T> guard(action: String, block: suspend () -> T): T? = try {
+		block()
+	} catch (e: CancellationException) {
+		throw e
+	} catch (e: Exception) {
+		log.warn("Could not $action the reader salt", e)
+		null
 	}
 
 	private fun visitorHash(salt: String, clientIp: String?, userAgent: String?, projectId: Long): String {
@@ -114,6 +142,7 @@ class StoryReaderCollector(
 	}
 
 	private companion object {
+		val log = LoggerFactory.getLogger(StoryReaderCollector::class.java)
 		const val SECONDS_PER_DAY = 86_400L
 		const val SALT_BYTES = 32
 		const val HMAC_ALGORITHM = "HmacSHA256"
