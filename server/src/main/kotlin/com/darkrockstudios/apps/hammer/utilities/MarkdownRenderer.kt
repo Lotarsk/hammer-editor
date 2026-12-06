@@ -51,7 +51,7 @@ class MarkdownRenderer {
 	 * `hammer://image/<id>` reference, which the page resolves to a URL when it is served; anything
 	 * else, an external URL above all, is dropped, so an author can neither track readers nor show
 	 * an image that is not part of the project. The reference may carry layout settings
-	 * (`hammer://image/<id>?w=50&align=left`), which become a style built from known values; an
+	 * (`hammer://image/<id>?w=50&align=left&wrap=1`), which become a style built from known values; an
 	 * author's own `style` is never kept.
 	 */
 	private val imageSanitizer: PolicyFactory = basePolicy()
@@ -175,29 +175,42 @@ class MarkdownRenderer {
 		}
 
 		/**
-		 * The style for an image's layout settings (`w=50&align=left`), null when there's nothing to lay
-		 * out. Settings it doesn't understand, or values out of range, are ignored. The reader's
+		 * The style for an image's layout settings (`w=50&align=left&wrap=1`), null when there's nothing
+		 * to lay out. Settings it doesn't understand, or values out of range, are ignored. The reader's
 		 * stylesheet centres a story image as a block, so an aligned one drops the margin on its side.
+		 * An aligned one with `wrap=1` floats to its side instead, with a margin against the text that
+		 * flows around it; `wrap` on a centred image is ignored.
 		 */
 		private fun imageStyle(settings: String): String? {
 			var width: Int? = null
 			var align: String? = null
+			var wrap = false
 			for (setting in settings.split('&')) {
 				val value = setting.substringAfter('=', "")
 				when (setting.substringBefore('=')) {
 					"w" -> width = value.toIntOrNull()?.takeIf { it in 1..100 }
 					"align" -> align = value.lowercase().takeIf { it == "left" || it == "right" }
+					"wrap" -> wrap = value == "1"
 				}
 			}
 			val style = buildList {
 				// An aligned image takes the editor's default width, as it does in the editor and exports.
 				(width ?: align?.let { DEFAULT_IMAGE_WIDTH_PERCENT })?.let { add("width:$it%") }
-				align?.let { add("margin-$it:0") }
+				align?.let { side -> if (wrap) addAll(floatStyle(side)) else add("margin-$side:0") }
 			}
 			return style.joinToString(";").ifEmpty { null }
 		}
 
 		private const val DEFAULT_IMAGE_WIDTH_PERCENT = 70
+
+		/**
+		 * An image floated to [side] (`left` or `right`): no margin against that edge, a gap on the text's
+		 * side and below. Set inline so it overrides the stylesheet's block margins without a CSS change.
+		 */
+		private fun floatStyle(side: String): List<String> = listOf(
+			"float:$side",
+			if (side == "left") "margin:0.3em 1.5em 0.75em 0" else "margin:0.3em 0 0.75em 1.5em",
+		)
 
 		private val PROSE_ALIGNMENT: Pattern = Pattern.compile("align-(?:left|center|right|justify)")
 	}

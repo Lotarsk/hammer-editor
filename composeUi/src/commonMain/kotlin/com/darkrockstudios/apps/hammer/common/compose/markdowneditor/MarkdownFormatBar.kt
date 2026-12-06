@@ -99,6 +99,7 @@ import com.darkrockstudios.apps.hammer.markdown_format_bar_image_size_full
 import com.darkrockstudios.apps.hammer.markdown_format_bar_image_size_large
 import com.darkrockstudios.apps.hammer.markdown_format_bar_image_size_medium
 import com.darkrockstudios.apps.hammer.markdown_format_bar_image_size_small
+import com.darkrockstudios.apps.hammer.markdown_format_bar_image_wrap
 import com.darkrockstudios.apps.hammer.markdown_format_bar_justify
 import com.darkrockstudios.apps.hammer.markdown_format_bar_increase_text_size
 import com.darkrockstudios.apps.hammer.markdown_format_bar_italic
@@ -419,7 +420,10 @@ private fun RowScope.FormatButtons(
 	if (extended) TableMenu(state, tableLine)
 }
 
-/** Size and position for the image on the caret's line, each choice an undoable edit. */
+/**
+ * Size and position for the image on the caret's line, and for an aligned one whether text wraps
+ * around it; each choice an undoable edit.
+ */
 @Composable
 private fun ImageLayoutMenu(state: TextEditorState) {
 	var open by remember { mutableStateOf(false) }
@@ -452,8 +456,13 @@ private fun ImageLayoutMenu(state: TextEditorState) {
 			}
 			HorizontalDivider()
 			item(Res.string.markdown_format_bar_align_left.get(), current.align == ImageAlign.LEFT, current.copy(align = ImageAlign.LEFT))
-			item(Res.string.markdown_format_bar_align_center.get(), current.align == null, current.copy(align = null))
+			item(Res.string.markdown_format_bar_align_center.get(), current.align == null, current.copy(align = null, wrap = false))
 			item(Res.string.markdown_format_bar_align_right.get(), current.align == ImageAlign.RIGHT, current.copy(align = ImageAlign.RIGHT))
+			// Only an image against a side can have text beside it.
+			if (current.align != null) {
+				HorizontalDivider()
+				item(Res.string.markdown_format_bar_image_wrap.get(), current.wraps, current.copy(wrap = !current.wraps))
+			}
 		}
 	}
 }

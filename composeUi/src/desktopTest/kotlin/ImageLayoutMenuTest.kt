@@ -23,7 +23,8 @@ class ImageLayoutMenuTest {
 	@get:Rule
 	val compose = createComposeRule()
 
-	private val provider = InMemoryImageProvider().apply { put("hammer://image/12", ImageBitmap(4, 3)) }
+	// Made on first use: Compose registers its graphics only once the test is running.
+	private val provider by lazy { InMemoryImageProvider().apply { put("hammer://image/12", ImageBitmap(4, 3)) } }
 	private var editor: MarkdownExtension? = null
 
 	private fun mount(cursorLine: Int, imageLayouts: Boolean = true) {
@@ -77,5 +78,39 @@ class ImageLayoutMenuTest {
 
 		val saved = editor!!.exportAsMarkdown()
 		assertTrue("![a](hammer://image/12?w=25&align=left)" in saved, saved)
+	}
+
+	@Test
+	fun `wrap is offered only for an aligned image`() {
+		mount(cursorLine = 1)
+
+		optionsButton().performClick()
+		compose.onNodeWithText(WRAP).assertDoesNotExist()
+		compose.onNodeWithText("Align right").performClick()
+		optionsButton().performClick()
+		compose.onNodeWithText(WRAP).assertExists()
+	}
+
+	@Test
+	fun `wrap is saved on the image, and centring the image clears it`() {
+		mount(cursorLine = 1)
+
+		optionsButton().performClick()
+		compose.onNodeWithText("Align left").performClick()
+		optionsButton().performClick()
+		compose.onNodeWithText(WRAP).performClick()
+		compose.waitForIdle()
+		val wrapped = editor!!.exportAsMarkdown()
+		assertTrue("![a](hammer://image/12?align=left&wrap=1)" in wrapped, wrapped)
+
+		optionsButton().performClick()
+		compose.onNodeWithText("Center").performClick()
+		compose.waitForIdle()
+		val centred = editor!!.exportAsMarkdown()
+		assertTrue("![a](hammer://image/12)" in centred, centred)
+	}
+
+	private companion object {
+		const val WRAP = "Wrap text around it"
 	}
 }

@@ -233,6 +233,21 @@ class EpubStoryRendererTest {
 	}
 
 	@Test
+	fun `a wrapped image floats to its side, and wrap on a centred image is ignored`() {
+		fun chapter(source: String) = renderEntries(
+			listOf(StoryChapter("Alpha", "Before.\n\n![cat]($source)\n\nAfter.")),
+			images = mapOf(3 to catImage),
+		).text("OEBPS/ch1.xhtml")
+
+		val left = chapter("hammer://image/3?w=40&align=left&wrap=1")
+		assertTrue("""<img src="images/3.png" alt="cat" style="width:40%;float:left;margin:0.3em 1.5em 0.75em 0"/>""" in left, left)
+		val right = chapter("hammer://image/3?align=right&wrap=1")
+		assertTrue("""<img src="images/3.png" alt="cat" style="width:70%;float:right;margin:0.3em 0 0.75em 1.5em"/>""" in right, right)
+		val centred = chapter("hammer://image/3?w=40&wrap=1")
+		assertTrue("""<img src="images/3.png" alt="cat" style="width:40%"/>""" in centred, centred)
+	}
+
+	@Test
 	fun `an image with layout settings in prose, a list or a quote keeps the book's own size`() {
 		fun chapter(markdown: String) = renderEntries(
 			listOf(StoryChapter("Alpha", markdown)),

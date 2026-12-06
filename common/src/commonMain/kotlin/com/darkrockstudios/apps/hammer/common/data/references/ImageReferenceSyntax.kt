@@ -14,38 +14,43 @@ object ImageReferenceSyntax {
 	fun reference(imageId: Int): String = "$SCHEME_PREFIX$imageId"
 
 	/**
-	 * The source for [imageId] laid out as [layout], e.g. `hammer://image/12?w=50&align=left`: settings
-	 * in that order, each only when it isn't the default. A default layout is the plain [reference].
+	 * The source for [imageId] laid out as [layout], e.g. `hammer://image/12?w=50&align=left&wrap=1`:
+	 * settings in that order, each only when it isn't the default. `wrap` is written only for an aligned
+	 * image. A default layout is the plain [reference].
 	 */
 	fun reference(imageId: Int, layout: ImageLayout): String {
 		val settings = buildList {
 			layout.widthPercent?.let { add("$WIDTH_KEY=$it") }
 			layout.align?.let { add("$ALIGN_KEY=${it.key}") }
+			if (layout.wraps) add("$WRAP_KEY=1")
 		}
 		return if (settings.isEmpty()) reference(imageId) else reference(imageId) + "?" + settings.joinToString("&")
 	}
 
 	/**
 	 * The layout a project image source carries, see [reference]. A setting it doesn't understand, or a
-	 * value out of range, is left at its default.
+	 * value out of range, is left at its default. `wrap` counts only on an aligned image.
 	 */
 	fun parseLayout(source: String): ImageLayout {
 		if (parseId(source) == null) return ImageLayout.DEFAULT
 		var widthPercent: Int? = null
 		var align: ImageAlign? = null
+		var wrap = false
 		for (setting in source.substringAfter('?', "").split('&')) {
 			val key = setting.substringBefore('=')
 			val value = setting.substringAfter('=', "")
 			when (key) {
 				WIDTH_KEY -> widthPercent = value.toIntOrNull()?.takeIf { it in 1..100 }
 				ALIGN_KEY -> align = ImageAlign.entries.firstOrNull { it.key.equals(value, ignoreCase = true) }
+				WRAP_KEY -> wrap = value == "1"
 			}
 		}
-		return ImageLayout(widthPercent, align)
+		return ImageLayout(widthPercent, align, wrap = wrap && align != null)
 	}
 
 	private const val WIDTH_KEY = "w"
 	private const val ALIGN_KEY = "align"
+	private const val WRAP_KEY = "wrap"
 
 	/**
 	 * The image id an image source such as `hammer://image/3` names, or null when it names none. Layout
