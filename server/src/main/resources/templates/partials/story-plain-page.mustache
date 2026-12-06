@@ -1,0 +1,20 @@
+{{! Little Dragon build: the owner's choice of a plain published page (and password form), without the
+    site header bar and footer. Swaps itself on change. Its own key, not plainPage, so the story
+    page this sits in keeps its own header and footer. }}
+<div class="settings-section story-plain-page" id="plain-page-setting">
+	<label class="story-mature-warning__toggle publish-toggle" for="plain-page-input">
+		<span class="story-mature-warning__label">{{msg.story_plain_page_label}}</span>
+		<input type="checkbox"
+			   class="publish-toggle-checkbox"
+			   id="plain-page-input"
+			   name="plain"
+			   value="true"
+			   {{#plainPageSetting}}checked{{/plainPageSetting}}
+			   hx-post="/story/{{projectNameForUrl}}/plain-page"
+			   hx-trigger="change"
+			   hx-target="#plain-page-setting"
+			   hx-swap="outerHTML">
+		<span class="publish-toggle-track"><span class="publish-toggle-thumb"></span></span>
+	</label>
+	<p class="story-mature-warning__note">{{msg.story_plain_page_hint}}</p>
+</div>

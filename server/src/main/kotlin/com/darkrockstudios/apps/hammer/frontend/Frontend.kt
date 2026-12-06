@@ -33,6 +33,7 @@ import com.darkrockstudios.apps.hammer.frontend.utils.msg
 import com.darkrockstudios.apps.hammer.frontend.utils.withMessages
 import com.darkrockstudios.apps.hammer.kudos.StoryKudosRepository
 import com.darkrockstudios.apps.hammer.story.StoryMatureWarningRepository
+import com.darkrockstudios.apps.hammer.story.StoryPlainPageRepository
 import com.darkrockstudios.apps.hammer.monitoring.ActivityType
 import com.darkrockstudios.apps.hammer.monitoring.ErrorRepository
 import com.darkrockstudios.apps.hammer.monitoring.MetricsRepository
@@ -108,6 +109,7 @@ fun Route.frontend() {
 	val bioService: BioService by inject()
 	val storyMatureWarningRepository: StoryMatureWarningRepository by inject()
 	val matureWarningGate: MatureWarningGate by inject()
+	val storyPlainPageRepository: StoryPlainPageRepository by inject()
 	val portraitService: PortraitService by inject()
 	val accountDeletionUseCase: AccountDeletionUseCase by inject()
 	val serverConfig: ServerConfig by inject()
@@ -202,6 +204,7 @@ fun Route.frontend() {
 		storyReaderRepository, storyKudosRepository, serverProjectDataRepository, storyImageService,
 		projectMemberRepository, projectAccessResolver, clock,
 		storyMatureWarningRepository,
+		storyPlainPageRepository,
 	)
 	coAuthorRoutes(projectsRepository, projectAccessResolver, projectMemberRepository, accountsRepository)
 	storyReadPage(
@@ -234,6 +237,7 @@ fun Route.frontend() {
 		serverConfig,
 		matureWarningGate,
 		clock,
+		storyPlainPageRepository,
 	)
 	storyKudosRoutes(
 		accountsRepository,
