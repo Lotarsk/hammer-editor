@@ -520,6 +520,7 @@ class ReviewRepositoryTest : BaseTest() {
 				last_id = 6L,
 				last_sync = clock.now(),
 				group_id = null,
+				created_at = clock.now(),
 			)
 		coEvery { projectEntityDatasource.getProject(owner, projectId) } returns projectDef
 		coEvery { accountDao.getAccount(userId) } returns mockk {

@@ -7,6 +7,7 @@ import com.darkrockstudios.apps.hammer.Account_portrait
 import com.darkrockstudios.apps.hammer.Account_totp
 import com.darkrockstudios.apps.hammer.Api_metric_bucket
 import com.darkrockstudios.apps.hammer.Auth_token
+import com.darkrockstudios.apps.hammer.Collaboration_event
 import com.darkrockstudios.apps.hammer.Deleted_entity
 import com.darkrockstudios.apps.hammer.Deleted_project
 import com.darkrockstudios.apps.hammer.Error_log
@@ -21,6 +22,7 @@ import com.darkrockstudios.apps.hammer.Project_member
 import com.darkrockstudios.apps.hammer.Published_story_reader
 import com.darkrockstudios.apps.hammer.Review_request
 import com.darkrockstudios.apps.hammer.Review_suggestion
+import com.darkrockstudios.apps.hammer.Story_entity
 import com.darkrockstudios.apps.hammer.Story_kudos_comment
 import com.darkrockstudios.apps.hammer.Story_kudos_comments_seen
 import com.darkrockstudios.apps.hammer.Story_kudos_visitor
@@ -72,12 +74,19 @@ fun buildServerDatabase(driver: SqlDriver): ServerDatabase {
 		),
 		projectAdapter = Project.Adapter(
 			last_syncAdapter = instant,
+			created_atAdapter = instant,
+		),
+		collaboration_eventAdapter = Collaboration_event.Adapter(
+			occurred_atAdapter = instant,
 		),
 		project_inviteAdapter = Project_invite.Adapter(
 			created_atAdapter = instant,
 		),
 		project_memberAdapter = Project_member.Adapter(
 			joined_atAdapter = instant,
+		),
+		story_entityAdapter = Story_entity.Adapter(
+			edited_atAdapter = instant,
 		),
 		project_accessAdapter = Project_access.Adapter(
 			expires_atAdapter = instant,

@@ -71,6 +71,8 @@ class ProjectSynchronizationComponent(
 	private val imagesRepository: ImagesRepository by projectInject()
 	private val projectSynchronizer: ClientProjectSynchronizer by projectInject()
 	private val sceneSynchronizer: ClientSceneSynchronizer by projectInject()
+	// Little Dragon build: optional, so a scope without it (a test's) shows no "server copy saved by" line.
+	private val entitySynchronizers: EntitySynchronizers? by lazy { projectScope.scope.getOrNull<EntitySynchronizers>() }
 	private val projectDataConflictBroker: ProjectDataConflictBroker by projectInject()
 	private val projectDataRepository: ProjectDataRepository by projectInject()
 
@@ -206,6 +208,7 @@ class ProjectSynchronizationComponent(
 			_state.getAndUpdate {
 				it.copy(
 					entityConflict = null,
+					conflictServerEdit = null,
 					conflictTitle = null,
 				)
 			}
@@ -231,6 +234,7 @@ class ProjectSynchronizationComponent(
 				_state.getAndUpdate {
 					it.copy(
 						entityConflict = null,
+						conflictServerEdit = null,
 						projectDataConflict = null,
 						conflictTitle = null,
 						isSyncing = false,
@@ -255,6 +259,7 @@ class ProjectSynchronizationComponent(
 				_state.getAndUpdate {
 					it.copy(
 						entityConflict = null,
+						conflictServerEdit = null,
 						projectDataConflict = null,
 						conflictTitle = null,
 						isSyncing = false,
@@ -298,6 +303,10 @@ class ProjectSynchronizationComponent(
 
 	private suspend fun onConflict(serverEntity: ApiProjectEntity) {
 		Napier.d("Sync conflict")
+		val serverEdit = entitySynchronizers?.lastConflictEdit(serverEntity)
+		withContext(mainDispatcher) {
+			_state.getAndUpdate { it.copy(conflictServerEdit = serverEdit) }
+		}
 
 		when (serverEntity) {
 			is ApiProjectEntity.SceneEntity -> onSceneConflict(serverEntity)

@@ -11,6 +11,15 @@ const val HEADER_ENTITY_HASH = "X-Entity-Hash"
 const val HEADER_ORIGINAL_HASH = "X-Original-Hash"
 const val HEADER_ENTITY_TYPE = "X-Entity-Type"
 
+/**
+ * Who last saved an entity's server copy (percent-encoded UTF-8; see [ServerEdit]). Sent on an
+ * upload conflict, and on a download or accepted upload of a project shared between authors.
+ */
+const val HEADER_EDITED_BY = "X-Edited-By"
+
+/** When the entity's server copy was last saved, as an ISO-8601 instant; pairs with [HEADER_EDITED_BY]. */
+const val HEADER_EDITED_AT = "X-Edited-At"
+
 const val API_ROUTE_PREFIX = "api"
 
 /** HTTP 451: account creation is gated on accepting the server's Terms of Service. */

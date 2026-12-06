@@ -8,6 +8,7 @@ import com.darkrockstudios.apps.hammer.utilities.SResult
 import com.darkrockstudios.apps.hammer.utilities.injectIoDispatcher
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
+import kotlin.time.Instant
 
 class StoryEntityDao(
 	database: Database,
@@ -219,4 +220,22 @@ class StoryEntityDao(
 				EntityHash(id = it.id.toInt(), hash = it.hash)
 			}
 		}
+
+	/** Records that [editorId] saved entity [id] at [editedAt]. */
+	suspend fun markEdited(userId: Long, projectId: Long, id: Long, editorId: Long, editedAt: Instant) =
+		withContext(ioDispatcher) {
+			queries.markEdited(editorId = editorId, editedAt = editedAt, userId = userId, projectId = projectId, id = id)
+		}
+
+	/** Who last saved entity [id], by pen name or email, and when; null if nobody is recorded. */
+	suspend fun entityEdit(userId: Long, projectId: Long, id: Long): Pair<String, Instant>? = withContext(ioDispatcher) {
+		queries.getEntityEdit(userId = userId, projectId = projectId, id = id).executeAsOneOrNull()
+			?.let { row -> row.edited_at?.let { row.editor_name to it } }
+	}
+
+	/** The most recent recorded save to any entity of the project. */
+	suspend fun lastProjectEdit(userId: Long, projectId: Long): Pair<String, Instant>? = withContext(ioDispatcher) {
+		queries.lastProjectEdit(userId = userId, projectId = projectId).executeAsOneOrNull()
+			?.let { row -> row.edited_at?.let { row.editor_name to it } }
+	}
 }

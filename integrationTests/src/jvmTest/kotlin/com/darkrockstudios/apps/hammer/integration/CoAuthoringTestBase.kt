@@ -1,5 +1,6 @@
 package com.darkrockstudios.apps.hammer.integration
 
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
 import com.darkrockstudios.apps.hammer.base.ProjectId
 import com.darkrockstudios.apps.hammer.common.data.ProjectDef
 import com.darkrockstudios.apps.hammer.common.data.SceneContent
@@ -82,8 +83,19 @@ abstract class CoAuthoringTestBase : RoundTripTestBase() {
 
 	private val members: ProjectMemberRepository get() = get()
 
-	protected suspend fun invite(projectId: ProjectId, invitee: Author = coAuthor) {
-		assertTrue(isSuccess(members.createInvite(owner.userId, projectId, invitee.account.email)), "invite refused")
+	/**
+	 * Little Dragon build: invites with a copy policy. These scenarios were written for upstream's
+	 * co-authoring, where an ended co-authorship always parks the copy, so they default to KEEP.
+	 */
+	protected suspend fun invite(
+		projectId: ProjectId,
+		invitee: Author = coAuthor,
+		copyPolicy: ApiCopyPolicy = ApiCopyPolicy.KEEP,
+	) {
+		assertTrue(
+			isSuccess(members.createInvite(owner.userId, projectId, invitee.account.email, copyPolicy)),
+			"invite refused",
+		)
 	}
 
 	protected suspend fun accept(projectId: ProjectId, invitee: Author = coAuthor) {

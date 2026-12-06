@@ -1,5 +1,6 @@
 package com.darkrockstudios.apps.hammer.common.data.projectsrepository
 
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
 import com.darkrockstudios.apps.hammer.Res
 import com.darkrockstudios.apps.hammer.base.GroupId
 import com.darkrockstudios.apps.hammer.base.ProjectId
@@ -346,6 +347,14 @@ class ProjectsRepository(
 	/** Records the owner the server reports, null for this account's own. False when `project.toml` cannot be read. */
 	fun setOwner(projectDef: ProjectDef, owner: ProjectOwner?): Boolean =
 		updateInfo(projectDef) { it.copy(ownerId = owner?.id, ownerName = owner?.name) }
+
+	/** Little Dragon build: the copy policy of a project shared with this account, as last reported. */
+	fun getCopyPolicy(projectDef: ProjectDef): ApiCopyPolicy? =
+		ApiCopyPolicy.fromWire(projectsMetadataDatasource.readMetadata(projectDef)?.info?.copyPolicy)
+
+	/** Little Dragon build: records the copy policy the server reports. False when `project.toml` cannot be read. */
+	fun setCopyPolicy(projectDef: ProjectDef, policy: ApiCopyPolicy?): Boolean =
+		updateInfo(projectDef) { it.copy(copyPolicy = policy?.wire) }
 
 	/**
 	 * Turns sync back on for a shared project that is listed again. The journal is kept as it is: its

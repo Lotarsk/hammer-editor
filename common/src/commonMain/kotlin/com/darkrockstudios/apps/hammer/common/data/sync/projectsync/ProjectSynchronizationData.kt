@@ -40,6 +40,11 @@ data class ProjectsSynchronizationData(
 	 * server deleted meanwhile is re-minted instead of deleted, as the tombstone may predate the switch.
 	 */
 	val resumedProjects: Set<ProjectId> = emptySet(),
+	/**
+	 * Little Dragon build: shared projects this account is leaving, with the reason given. Each is left
+	 * once it has synced, so nothing written here is lost, then its copy policy is applied.
+	 */
+	val projectsToLeave: Map<ProjectId, String> = emptyMap(),
 )
 
 @Serializable

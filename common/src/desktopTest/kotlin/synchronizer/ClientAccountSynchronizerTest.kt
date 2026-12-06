@@ -1660,7 +1660,7 @@ class ClientAccountSynchronizerTest : BaseTest() {
 	}
 
 	@Test
-	fun `a shared project is not adopted onto a same-named local project and is skipped`() = runTest {
+	fun `a shared project is not adopted onto a same-named local project and arrives as Name (shared)`() = runTest {
 		writeSyncData(emptySyncData())
 		val local = projectDef("Novel")
 		stubLocalProjects(listOf(local))
@@ -1675,8 +1675,9 @@ class ClientAccountSynchronizerTest : BaseTest() {
 
 		assertTrue(result)
 		coVerify(exactly = 0) { projectsRepository.setProjectId(any(), any()) }
-		verify(exactly = 0) { projectsRepository.createProject(any(), any(), any(), any(), any(), limitEncodedBytes = any()) }
-		assertTrue(strRes.calls.any { it.first == Res.string.sync_log_account_project_create_shared_name_taken })
+		// Little Dragon build (deliberate change): created under "Novel (shared)" rather than skipped.
+		verify(exactly = 1) { projectsRepository.createProject("Novel (shared)", any(), any(), any(), any(), limitEncodedBytes = any()) }
+		verify(exactly = 0) { projectsRepository.createProject("Novel", any(), any(), any(), any(), limitEncodedBytes = any()) }
 		// The local project is its own and still uploads under its own id.
 		coVerify { serverProjectsApi.createProject("Novel", local.id, "sync-1", null) }
 	}
@@ -1694,8 +1695,9 @@ class ClientAccountSynchronizerTest : BaseTest() {
 		createSynchronizer(strRes).syncProjects(onLog = {}, onUnauthorized = {})
 
 		coVerify(exactly = 0) { projectsRepository.adoptUnmarkedDirectory(any(), any(), any()) }
-		verify(exactly = 0) { projectsRepository.createProject(any(), any(), any(), any(), any(), limitEncodedBytes = any()) }
-		assertTrue(strRes.calls.any { it.first == Res.string.sync_log_account_project_create_shared_name_taken })
+		// Little Dragon build (deliberate change): created under "Novel (shared)" rather than skipped.
+		verify(exactly = 0) { projectsRepository.createProject("Novel", any(), any(), any(), any(), limitEncodedBytes = any()) }
+		verify(exactly = 1) { projectsRepository.createProject("Novel (shared)", any(), any(), any(), any(), limitEncodedBytes = any()) }
 	}
 
 	@Test

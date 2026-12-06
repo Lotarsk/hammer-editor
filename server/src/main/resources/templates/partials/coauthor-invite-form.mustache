@@ -7,7 +7,7 @@
 		<p class="coauthor-dialog__explainer">{{msg.coauthor_dialog_explainer}}</p>
 		<div class="form-field">
 			<label for="coauthor-email" class="form-field__label">{{msg.coauthor_dialog_email}}</label>
-			<input type="email"
+			<input type="text"
 				   id="coauthor-email"
 				   name="email"
 				   class="form-input"
@@ -17,6 +17,19 @@
 				   placeholder="{{msg.coauthor_dialog_email_placeholder}}"
 				   {{#inviteError}}aria-invalid="true" aria-describedby="coauthor-invite-error" autofocus{{/inviteError}}>
 		</div>
+		<!-- Little Dragon build: the copy policy this invitation offers; accepting agrees to it. -->
+		<fieldset class="form-field coauthor-policy">
+			<legend class="form-field__label">{{msg.coauthor_policy_label}}</legend>
+			<label class="coauthor-policy__option">
+				<input type="radio" name="copyPolicy" value="delete" {{^policyKeep}}checked{{/policyKeep}}>
+				{{msg.coauthor_policy_delete}}
+			</label>
+			<label class="coauthor-policy__option">
+				<input type="radio" name="copyPolicy" value="keep" {{#policyKeep}}checked{{/policyKeep}}>
+				{{msg.coauthor_policy_keep}}
+			</label>
+			<p class="coauthor-invite__hint">{{msg.coauthor_policy_hint}}</p>
+		</fieldset>
 		{{#inviteError}}
 			<p class="password-error coauthor-dialog__error" id="coauthor-invite-error" role="alert">
 				<i class="fas fa-circle-exclamation" aria-hidden="true"></i> {{inviteError}}

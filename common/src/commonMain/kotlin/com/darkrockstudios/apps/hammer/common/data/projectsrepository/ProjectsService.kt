@@ -1,5 +1,7 @@
 package com.darkrockstudios.apps.hammer.common.data.projectsrepository
 
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
+import com.darkrockstudios.apps.hammer.base.http.normalizeCollaborationReason
 import com.darkrockstudios.apps.hammer.common.data.CResult
 import com.darkrockstudios.apps.hammer.common.data.ProjectDef
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.ClientAccountSynchronizer
@@ -60,15 +62,19 @@ class ProjectsService(
 		projectsRepository.getOwner(projectDef)?.takeIf { projectsRepository.isSyncEnabled(projectDef) }
 
 	/**
-	 * Leaves a shared project: the delete it queues is a leave on the server, which keeps the owner's
-	 * copy. The folder stays with sync off, as the owner stopping sharing it would leave it; deleting
-	 * it afterwards is an ordinary local delete.
+	 * Little Dragon build: leaves a shared project, giving [reason] (required, kept in the owner's
+	 * collaboration record). The leave is queued: the next account sync syncs the project first, so
+	 * nothing written here is lost, then leaves, then applies the copy policy (delete or keep).
+	 * False for a blank or overlong reason.
 	 */
-	suspend fun leaveProject(projectDef: ProjectDef): Boolean {
-		if (!projectsRepository.setSyncEnabled(projectDef, false)) return false
-		accountSynchronizer.deleteProject(projectDef)
+	suspend fun leaveProject(projectDef: ProjectDef, reason: String): Boolean {
+		val normalized = normalizeCollaborationReason(reason) ?: return false
+		accountSynchronizer.queueLeave(projectDef, normalized)
 		return true
 	}
+
+	/** Little Dragon build: the copy policy of a shared project, as the server last reported it. */
+	fun copyPolicy(projectDef: ProjectDef): ApiCopyPolicy? = projectsRepository.getCopyPolicy(projectDef)
 
 	/** True for a project that syncs with a server, so deleting it here deletes it there. */
 	fun deletesOnServer(projectDef: ProjectDef): Boolean =

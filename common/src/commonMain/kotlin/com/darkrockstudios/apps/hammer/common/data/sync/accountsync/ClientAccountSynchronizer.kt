@@ -3,7 +3,12 @@ package com.darkrockstudios.apps.hammer.common.data.sync.accountsync
 import com.darkrockstudios.apps.hammer.*
 import com.darkrockstudios.apps.hammer.base.GroupId
 import com.darkrockstudios.apps.hammer.base.ProjectId
+import com.darkrockstudios.apps.hammer.base.http.ApiAccessEnd
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
+import com.darkrockstudios.apps.hammer.base.http.ApiEndedAccess
 import com.darkrockstudios.apps.hammer.base.http.ApiErrorCode
+import com.darkrockstudios.apps.hammer.base.http.ApiInvitation
+import com.darkrockstudios.apps.hammer.base.http.CollaborationErrorCode
 import com.darkrockstudios.apps.hammer.base.http.ApiGroupDefinition
 import com.darkrockstudios.apps.hammer.base.http.ApiProjectDefinition
 import com.darkrockstudios.apps.hammer.base.http.BeginProjectsSyncResponse
@@ -58,6 +63,8 @@ class ClientAccountSynchronizer(
 	private val json: Json,
 	private val toml: Toml,
 	private val strRes: StrRes,
+	/** Little Dragon build: removes a shared copy whose access ended under a "delete" policy. */
+	private val sharedCopyRemover: SharedCopyRemover? = null,
 ) {
 	var initialSync = false
 
@@ -81,8 +88,10 @@ class ClientAccountSynchronizer(
 		// value: a transient idea failure must not gate the (much more important) project sync,
 		// but the caller still needs it so a failed idea sync doesn't show a success toast.
 		onIdeasSyncResult: (Boolean) -> Unit = {},
+		// Little Dragon build: asks whether to join each book another author invited this account to.
+		onInvitation: InvitationResolver = { null },
 	): Boolean = sessionLock.withSession {
-		syncProjectsInSession(onLog, onUnauthorized, onIdeaConflict, onIdeasSyncResult)
+		syncProjectsInSession(onLog, onUnauthorized, onIdeaConflict, onIdeasSyncResult, onInvitation)
 	}
 
 	@Suppress("TooGenericExceptionCaught")
@@ -91,6 +100,7 @@ class ClientAccountSynchronizer(
 		onUnauthorized: suspend () -> Unit,
 		onIdeaConflict: IdeaConflictResolver,
 		onIdeasSyncResult: (Boolean) -> Unit,
+		onInvitation: InvitationResolver,
 	): Boolean {
 		onLog(syncAccLogI(strRes.get(Res.string.sync_log_account_begin)))
 
@@ -102,17 +112,21 @@ class ClientAccountSynchronizer(
 			if (result.isSuccess) {
 				onLog(syncAccLogI(strRes.get(Res.string.sync_log_account_server_data_loaded)))
 
-				val serverSyncData = result.getOrThrow()
-				syncId = serverSyncData.syncId
+				val began = result.getOrThrow()
+				syncId = began.syncId
+				// Little Dragon build: invitations are answered first, so an accepted book joins this sync.
+				val serverSyncData = answerInvitations(began, onInvitation, onLog)
 
 				val clientSyncData = accountSyncDatasource.load()
 				val serverKnownIds = serverSyncData.knownProjectIds()
+				// Little Dragon build: a shared copy whose access ended is deleted or kept, as its policy says.
+				applyEndedAccess(serverSyncData, clientSyncData, ledger, onLog)
 				val localProjects = projectsRepository.getProjectTree().projects
 				val excluded = localProjects
 					.filterNot(projectsRepository::isSyncEnabled)
 					.mapTo(mutableSetOf()) { it.id }
 
-				refreshOwners(localProjects, serverSyncData.projects)
+				refreshOwners(localProjects, serverSyncData.projects, onLog)
 				parkOrResumeSharedProjects(localProjects, serverSyncData, clientSyncData, excluded, ledger, onLog)
 
 				yield()
@@ -362,7 +376,11 @@ class ClientAccountSynchronizer(
 	 * Records the owner, and the owner's current pen name, of every listed project held here, and
 	 * clears a stale owner from one the server lists as this account's own.
 	 */
-	private fun refreshOwners(localProjects: List<ProjectDef>, serverProjects: Collection<ApiProjectDefinition>) {
+	private suspend fun refreshOwners(
+		localProjects: List<ProjectDef>,
+		serverProjects: Collection<ApiProjectDefinition>,
+		onLog: OnSyncLog,
+	) {
 		val localById = localProjects.associateBy { it.id }
 		serverProjects.forEach { serverProject ->
 			val local = localById[serverProject.uuid] ?: return@forEach
@@ -371,8 +389,225 @@ class ClientAccountSynchronizer(
 			if (!projectsRepository.setOwner(local, owner)) {
 				Napier.w("Could not record the owner of '${local.name}'")
 			}
+			refreshCopyPolicy(local, serverProject, onLog)
 		}
 	}
+
+	/**
+	 * Little Dragon build: records a shared copy's policy, and says so when the owner changed it since the
+	 * last sync: the co-author is told at their next sync.
+	 */
+	private suspend fun refreshCopyPolicy(local: ProjectDef, serverProject: ApiProjectDefinition, onLog: OnSyncLog) {
+		val policy = serverProject.copyPolicy ?: return
+		val known = projectsRepository.getCopyPolicy(local)
+		if (known == policy) return
+		projectsRepository.setCopyPolicy(local, policy)
+		if (known != null) {
+			val owner = serverProject.ownerName ?: strRes.get(Res.string.sync_shared_owner_unnamed)
+			onLog(
+				syncAccLogW(
+					strRes.get(Res.string.sync_log_account_shared_terms_changed, owner, local.name, termsText(policy))
+				)
+			)
+		}
+	}
+
+	private suspend fun termsText(policy: ApiCopyPolicy): String = when (policy) {
+		ApiCopyPolicy.DELETE -> strRes.get(Res.string.sync_terms_delete)
+		ApiCopyPolicy.KEEP -> strRes.get(Res.string.sync_terms_keep)
+	}
+
+	/**
+	 * Little Dragon build: answers each invitation the server offered. An accepted book joins this
+	 * session's listing, so it is created and synced now; one left unanswered is offered again.
+	 */
+	private suspend fun answerInvitations(
+		serverSyncData: BeginProjectsSyncResponse,
+		onInvitation: InvitationResolver,
+		onLog: OnSyncLog,
+	): BeginProjectsSyncResponse {
+		if (serverSyncData.invitations.isEmpty()) return serverSyncData
+		val joined = mutableListOf<ApiProjectDefinition>()
+		serverSyncData.invitations.forEach { invitation ->
+			when (onInvitation(invitation)) {
+				InvitationAnswer.Accept -> {
+					val accepted = serverProjectsApi.acceptInvitation(invitation.inviteId)
+					val project = accepted.getOrNull()
+					if (project != null) {
+						joined += project
+						onLog(
+							syncAccLogI(
+								strRes.get(
+									Res.string.sync_log_account_invitation_accepted,
+									invitation.projectName,
+									invitation.ownerName,
+								)
+							)
+						)
+					} else if (accepted.exceptionOrNull()?.apiErrorCode() == CollaborationErrorCode.PEN_NAME_REQUIRED) {
+						onLog(syncAccLogW(strRes.get(Res.string.sync_log_account_invitation_pen_name, invitation.projectName)))
+					} else {
+						onLog(syncAccLogW(strRes.get(Res.string.sync_log_account_invitation_failed, invitation.projectName)))
+					}
+				}
+
+				InvitationAnswer.Decline -> {
+					if (serverProjectsApi.declineInvitation(invitation.inviteId).isSuccess) {
+						onLog(syncAccLogI(strRes.get(Res.string.sync_log_account_invitation_declined, invitation.projectName)))
+					} else {
+						onLog(syncAccLogW(strRes.get(Res.string.sync_log_account_invitation_failed, invitation.projectName)))
+					}
+				}
+
+				null -> Unit
+			}
+		}
+		val joinedIds = joined.mapTo(mutableSetOf()) { it.uuid }
+		return serverSyncData.copy(
+			projects = serverSyncData.projects.filterNot { it.uuid in joinedIds }.toSet() + joined,
+			deletedProjects = serverSyncData.deletedProjects - joinedIds,
+			endedAccess = serverSyncData.endedAccess.filterNot { it.projectId in joinedIds },
+		)
+	}
+
+	/**
+	 * Little Dragon build: a shared copy on this device whose access ended (left, removed, or the book
+	 * deleted) gets its copy policy: "delete" removes the folder, its caches and Hammer's backups of
+	 * it; "keep" parks it as #1054 does. Either way the server is told, for its record. A copy open
+	 * elsewhere waits for the next sync; an ended book this device never held is left alone.
+	 */
+	private suspend fun applyEndedAccess(
+		serverSyncData: BeginProjectsSyncResponse,
+		clientSyncData: ProjectsSynchronizationData,
+		ledger: BaselineLedger,
+		onLog: OnSyncLog,
+	) {
+		if (serverSyncData.endedAccess.isEmpty()) return
+		val listed = serverSyncData.projects.mapTo(mutableSetOf()) { it.uuid }
+		val local = projectsRepository.getProjectTree().projects.associateBy { it.id }
+		serverSyncData.endedAccess
+			.filter { it.projectId !in listed && it.projectId !in clientSyncData.projectsToLeave }
+			.forEach { ended ->
+				val projectDef = local[ended.projectId] ?: return@forEach
+				if (projectsRepository.getOwner(projectDef) == null) return@forEach
+				applyCopyPolicy(projectDef, ended.copyPolicy, ledger, onLog) {
+					endedMessage(ended, projectDef.name, it)
+				}
+			}
+	}
+
+	/** Applies [policy] to [projectDef] and reports it; false when it has to wait for the next sync. */
+	private suspend fun applyCopyPolicy(
+		projectDef: ProjectDef,
+		policy: ApiCopyPolicy,
+		ledger: BaselineLedger,
+		onLog: OnSyncLog,
+		message: suspend (kept: Boolean) -> String,
+	): Boolean {
+		if (projectsRepository.isProjectInUse(projectDef)) {
+			placer.logInUse(projectDef, onLog)
+			return false
+		}
+		ledger.retireProject(projectDef.id)
+		val kept = when (policy) {
+			ApiCopyPolicy.KEEP -> {
+				parker.park(projectDef)
+				true
+			}
+
+			ApiCopyPolicy.DELETE -> {
+				val remover = sharedCopyRemover
+				val removed = remover?.removeCopy(projectDef) ?: projectsRepository.deleteProject(projectDef)
+				if (!removed) {
+					onLog(syncAccLogE(strRes.get(Res.string.sync_log_account_shared_copy_delete_failed, projectDef.name)))
+					return false
+				}
+				accountSyncDatasource.update { it.copy(projectBaselines = it.projectBaselines - projectDef.id) }
+				false
+			}
+		}
+		onLog(syncAccLogW(message(kept)))
+		val reported = serverProjectsApi.reportSharedCopy(projectDef.id, kept)
+		if (reported.isFailure) Napier.w("Could not report the shared copy of '${projectDef.name}'", reported.exceptionOrNull())
+		return true
+	}
+
+	private suspend fun endedMessage(ended: ApiEndedAccess, localName: String, kept: Boolean): String {
+		val outcome = strRes.get(
+			if (kept) Res.string.sync_shared_copy_kept else Res.string.sync_shared_copy_deleted
+		)
+		val reason = ended.reason
+		val text = when (ended.ended) {
+			ApiAccessEnd.REMOVED -> if (reason != null) {
+				strRes.get(Res.string.sync_log_account_shared_removed, localName, ended.ownerName, reason)
+			} else {
+				strRes.get(Res.string.sync_log_account_shared_removed_no_reason, localName, ended.ownerName)
+			}
+
+			ApiAccessEnd.LEFT -> if (reason != null) {
+				strRes.get(Res.string.sync_log_account_shared_left, localName, reason)
+			} else {
+				strRes.get(Res.string.sync_log_account_shared_left_no_reason, localName)
+			}
+
+			ApiAccessEnd.PROJECT_DELETED ->
+				strRes.get(Res.string.sync_log_account_shared_project_deleted, localName, ended.ownerName)
+		}
+		return "$text $outcome"
+	}
+
+	/**
+	 * Little Dragon build: leaves each shared project queued in [ProjectsSynchronizationData.projectsToLeave]
+	 * whose sync just completed ([synced]), so nothing written here is lost; then applies the copy
+	 * policy the server answers. One that did not sync waits for the next sync. Returns the ids left.
+	 */
+	suspend fun completeLeaves(synced: Set<ProjectId>, onLog: OnSyncLog): Set<ProjectId> {
+		val queued = accountSyncDatasource.load().projectsToLeave
+		if (queued.isEmpty()) return emptySet()
+		val left = mutableSetOf<ProjectId>()
+		queued.forEach { (projectId, reason) ->
+			val projectDef = projectsRepository.findProject(projectId)
+			if (projectDef != null && projectId !in synced) {
+				onLog(syncAccLogW(strRes.get(Res.string.sync_log_account_leave_waiting, projectDef.name)))
+				return@forEach
+			}
+			val result = serverProjectsApi.leaveSharedProject(projectId, reason)
+			val response = result.getOrNull()
+			when {
+				response != null -> {
+					left += projectId
+					accountSyncDatasource.update { it.copy(projectsToLeave = it.projectsToLeave - projectId) }
+					if (projectDef != null) {
+						val ledger = BaselineLedger()
+						applyCopyPolicy(projectDef, response.copyPolicy, ledger, onLog) { kept ->
+							strRes.get(Res.string.sync_log_account_leave_done, projectDef.name) + " " +
+								strRes.get(if (kept) Res.string.sync_shared_copy_kept else Res.string.sync_shared_copy_deleted)
+						}
+						accountSyncDatasource.update { ledger.applyTo(it) }
+					}
+				}
+
+				// No longer a member (removed meanwhile, or left elsewhere): the ended access says what to do.
+				result.exceptionOrNull()?.apiErrorCode() == ApiErrorCode.NOT_MEMBER -> {
+					accountSyncDatasource.update { it.copy(projectsToLeave = it.projectsToLeave - projectId) }
+				}
+
+				else -> {
+					Napier.w("Could not leave $projectId", result.exceptionOrNull())
+					onLog(syncAccLogE(strRes.get(Res.string.sync_log_account_leave_failed, projectDef?.name ?: projectId.id)))
+				}
+			}
+		}
+		return left
+	}
+
+	/** Little Dragon build: queues leaving [project] with [reason]; the next account sync syncs it, then leaves. */
+	suspend fun queueLeave(project: ProjectDef, reason: String) {
+		accountSyncDatasource.update { it.copy(projectsToLeave = it.projectsToLeave + (project.id to reason)) }
+	}
+
+	/** Little Dragon build: whether a leave of [project] is queued. */
+	suspend fun isLeaving(project: ProjectDef): Boolean = project.id in accountSyncDatasource.load().projectsToLeave
 
 	/**
 	 * Parks every shared project the server no longer lists, whatever the reason: the owner removed
@@ -637,13 +872,44 @@ class ClientAccountSynchronizer(
 			val baseline = ProjectBaseline(serverProject.name, serverProject.groupId)
 			val existingProject = localByName[localName]
 			// A shared project is never adopted by name and never adopts an unmarked folder: either
-			// would merge an unrelated local story into it.
+			// would merge an unrelated local story into it. Little Dragon build: it arrives under the first
+			// free name of "Name (shared)", "Name (shared 2)" and so on instead.
 			if (serverProject.ownerId != null && (existingProject != null || isTopLevelNameTaken(localName))) {
-				onLog(
-					syncAccLogW(
-						strRes.get(Res.string.sync_log_account_project_create_shared_name_taken, serverProject.name)
+				val freeName = sharedNameCandidates(localName).drop(1)
+					.firstOrNull { it !in localByName && !isTopLevelNameTaken(it) }
+				if (freeName == null) {
+					onLog(
+						syncAccLogW(
+							strRes.get(Res.string.sync_log_account_project_create_shared_name_taken, serverProject.name)
+						)
 					)
+					return@forEach
+				}
+				val createResult = projectsRepository.createProject(
+					freeName,
+					seedDefaultLanguage = false,
+					projectId = serverProject.uuid,
+					group = target,
+					owner = serverProject.owner(),
 				)
+				if (isSuccess(createResult)) {
+					val projectDef = createResult.data
+					serverProject.copyPolicy?.let { projectsRepository.setCopyPolicy(projectDef, it) }
+					claimedNames += projectDef.name
+					localByName[projectDef.name] = projectDef
+					if (placed) ledger.recordProject(serverProject.uuid, baseline)
+					onLog(
+						syncAccLogI(
+							strRes.get(Res.string.sync_log_account_shared_project_renamed_on_arrival, serverProject.name, freeName)
+						)
+					)
+				} else {
+					onLog(
+						syncAccLogE(
+							strRes.get(Res.string.sync_log_account_project_create_local_failure, serverProject.name)
+						)
+					)
+				}
 				return@forEach
 			}
 			if (existingProject != null) {
@@ -713,6 +979,7 @@ class ClientAccountSynchronizer(
 						)
 						if (isSuccess(createResult)) {
 							val projectDef = createResult.data
+							serverProject.copyPolicy?.let { projectsRepository.setCopyPolicy(projectDef, it) }
 							claimedNames += projectDef.name
 							localByName[projectDef.name] = projectDef
 							if (placed) ledger.recordProject(serverProject.uuid, baseline)
@@ -925,6 +1192,12 @@ internal fun Throwable?.isAuthenticationFailure(): Boolean =
  * deletion, and a project missing for that reason is still known to the server, not dead.
  */
 private fun ApiProjectDefinition.owner(): ProjectOwner? = ownerId?.let { ProjectOwner(it, ownerName) }
+
+/** Little Dragon build: the answer to an invitation offered in the account sync. */
+enum class InvitationAnswer { Accept, Decline }
+
+/** Asks whether to join a book another author shared; null leaves the invitation for the next sync. */
+typealias InvitationResolver = suspend (ApiInvitation) -> InvitationAnswer?
 
 private fun BeginProjectsSyncResponse.knownProjectIds(): Set<ProjectId> =
 	projects.mapTo(mutableSetOf()) { it.uuid } + deletedProjects

@@ -2,6 +2,7 @@ package com.darkrockstudios.apps.hammer.common.data.sync.projectsync
 
 import com.darkrockstudios.apps.hammer.base.http.ApiProjectEntity
 import com.darkrockstudios.apps.hammer.base.http.EntityType
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.darkrockstudios.apps.hammer.common.data.ProjectDef
 import com.darkrockstudios.apps.hammer.common.data.ProjectScoped
 import com.darkrockstudios.apps.hammer.common.data.projectInject
@@ -69,6 +70,16 @@ class EntitySynchronizers(private val projectDef: ProjectDef) : ProjectScoped {
 			is ApiProjectEntity.ImageEntity ->
 				imageSynchronizer.conflictResolution.send(conflict)
 		}
+	}
+
+	/** Who saved the server's copy of [conflict], the entity now in conflict, when the server says. */
+	fun lastConflictEdit(conflict: ApiProjectEntity): ServerEdit? = when (conflict) {
+		is ApiProjectEntity.SceneEntity -> sceneSynchronizer.lastConflictEdit
+		is ApiProjectEntity.NoteEntity -> noteSynchronizer.lastConflictEdit
+		is ApiProjectEntity.TimelineEventEntity -> timelineSynchronizer.lastConflictEdit
+		is ApiProjectEntity.EncyclopediaEntryEntity -> encyclopediaSynchronizer.lastConflictEdit
+		is ApiProjectEntity.SceneDraftEntity -> sceneDraftSynchronizer.lastConflictEdit
+		is ApiProjectEntity.ImageEntity -> imageSynchronizer.lastConflictEdit
 	}
 
 	/** Gives the entity [oldId] the id [newId]; what changed, or null when no entity has [oldId]. */

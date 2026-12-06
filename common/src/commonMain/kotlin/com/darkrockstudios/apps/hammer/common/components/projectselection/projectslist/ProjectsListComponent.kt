@@ -1,5 +1,7 @@
 package com.darkrockstudios.apps.hammer.common.components.projectselection.projectslist
 
+import com.darkrockstudios.apps.hammer.base.http.ApiInvitation
+import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.InvitationAnswer
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.value.Value
 import com.arkivanov.decompose.value.getAndUpdate
@@ -373,12 +375,14 @@ class ProjectsListComponent(
 		}
 	}
 
-	override fun leaveProject(projectDef: ProjectDef) {
+	override fun leaveProject(projectDef: ProjectDef, reason: String) {
 		scope.launch(dispatcherIo) {
-			if (!projectsService.leaveProject(projectDef)) {
+			if (!projectsService.leaveProject(projectDef, reason)) {
 				showToast(scope, Res.string.projects_list_toast_leave_failed)
+				return@launch
 			}
-			loadProjectList()
+			// Little Dragon build: sync now, so the book's last changes go up before it is left.
+			withContext(mainDispatcher) { showProjectsSync() }
 		}
 	}
 
@@ -726,6 +730,9 @@ class ProjectsListComponent(
 
 		override suspend fun onIdeaConflict(conflict: IdeaConflict): StoryIdea? =
 			this@ProjectsListComponent.onIdeaConflict(conflict)
+
+		override suspend fun onInvitation(invitation: ApiInvitation): InvitationAnswer? =
+			this@ProjectsListComponent.onInvitation(invitation)
 	}
 
 	private suspend fun syncNewProjectStatus(projects: List<ProjectDef>) {
@@ -802,6 +809,30 @@ class ProjectsListComponent(
 
 	override fun resolveIdeaConflict(resolution: StoryIdea?) {
 		ideaConflictResponse?.complete(resolution)
+	}
+
+	private var invitationResponse: CompletableDeferred<InvitationAnswer?>? = null
+
+	// Little Dragon build: suspends the account sync until the user answers in the sync dialog (or the
+	// sync is canceled).
+	private suspend fun onInvitation(invitation: ApiInvitation): InvitationAnswer? {
+		val response = CompletableDeferred<InvitationAnswer?>()
+		invitationResponse = response
+		withContext(mainDispatcher) {
+			_state.getAndUpdate { it.copy(syncState = it.syncState.copy(invitation = invitation)) }
+		}
+		return try {
+			response.await()
+		} finally {
+			invitationResponse = null
+			withContext(NonCancellable + mainDispatcher) {
+				_state.getAndUpdate { it.copy(syncState = it.syncState.copy(invitation = null)) }
+			}
+		}
+	}
+
+	override fun answerInvitation(answer: InvitationAnswer?) {
+		invitationResponse?.complete(answer)
 	}
 
 	override fun syncProjects(callback: (Boolean) -> Unit) {
@@ -948,7 +979,8 @@ class ProjectsListComponent(
 		scope.launch(dispatcherIo) {
 			val owner = projectsService.leaveFrom(projectDef)
 			if (owner != null) {
-				withContext(mainDispatcher) { modalRouter.showProjectLeave(projectDef, owner.name) }
+				val policy = projectsService.copyPolicy(projectDef)
+				withContext(mainDispatcher) { modalRouter.showProjectLeave(projectDef, owner.name, policy) }
 				return@launch
 			}
 			val offerServerDelete = projectsService.offersServerDelete(projectDef)

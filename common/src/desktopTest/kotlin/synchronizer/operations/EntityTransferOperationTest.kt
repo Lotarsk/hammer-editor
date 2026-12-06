@@ -12,6 +12,7 @@ import com.darkrockstudios.apps.hammer.base.http.DeleteIdsResponse
 import com.darkrockstudios.apps.hammer.base.http.HttpResponseError
 import com.darkrockstudios.apps.hammer.base.http.LoadEntityResponse
 import com.darkrockstudios.apps.hammer.base.http.ProjectSynchronizationBegan
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.darkrockstudios.apps.hammer.common.data.ProjectDef
 import com.darkrockstudios.apps.hammer.common.data.isSuccess
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.*
@@ -78,7 +79,10 @@ class EntityTransferOperationTest : BaseTest() {
 		})
 	}
 
-	private fun createOperation(projectDef: ProjectDef): EntityTransferOperation {
+	private fun createOperation(
+		projectDef: ProjectDef,
+		entityEdits: EntityEditsDatasource? = null,
+	): EntityTransferOperation {
 		configureKoin(projectDef)
 		return EntityTransferOperation(
 			projectDef = projectDef,
@@ -87,6 +91,7 @@ class EntityTransferOperationTest : BaseTest() {
 			entitySynchronizers = EntitySynchronizers(projectDef),
 			syncJournal = syncJournal,
 			syncStatisticsRefresher = syncStatisticsRefresher,
+			entityEdits = entityEdits,
 		)
 	}
 
@@ -250,6 +255,47 @@ class EntityTransferOperationTest : BaseTest() {
 		onConflict = {},
 		onComplete = {},
 	)
+
+	@Test
+	fun `download - a shared book's entity records who last edited it (Little Dragon build)`() = runTest {
+		val edits = mockk<EntityEditsDatasource>(relaxed = true)
+		val op = createOperation(getProjectDef(PROJECT_2_NAME), edits)
+		val edit = ServerEdit("Member Pen", Instant.parse("2026-11-08T09:00:00Z"))
+		coEvery { mockSynchronizers.sceneSynchronizer.storeEntity(any(), any(), any()) } returns true
+		coEvery {
+			serverProjectApi.downloadEntity(any(), 4, any(), any())
+		} returns Result.success(
+			LoadEntityResponse(
+				type = ApiProjectEntity.Type.SCENE,
+				entity = mockk<ApiProjectEntity.SceneEntity> {
+					every { id } returns 4
+					every { type } returns ApiProjectEntity.Type.SCENE
+					every { hash() } returns "downloaded-hash-4"
+				},
+				serverEdit = edit,
+			)
+		)
+
+		op.run(singleDownloadState(4))
+
+		coVerify(exactly = 1) { edits.record(4, edit) }
+	}
+
+	@Test
+	fun `upload - an accepted upload records what the server now holds as the last edit (Little Dragon build)`() = runTest {
+		val edits = mockk<EntityEditsDatasource>(relaxed = true)
+		val op = createOperation(getProjectDef(PROJECT_2_NAME), edits)
+		val edit = ServerEdit("Owner Pen", Instant.parse("2026-11-08T09:00:00Z"))
+		coEvery { mockSynchronizers.sceneSynchronizer.ownsEntity(4) } returns true
+		coEvery {
+			mockSynchronizers.sceneSynchronizer.uploadEntity(any(), any(), any(), any(), any(), any(), any(), any())
+		} returns true
+		every { mockSynchronizers.sceneSynchronizer.lastUploadEdit } returns edit
+
+		op.run(singleDownloadState(4, newClientIds = listOf(4)))
+
+		coVerify(exactly = 1) { edits.record(4, edit) }
+	}
 
 	@Test
 	fun `download - server reports not modified, transfer still succeeds`() = runTest {

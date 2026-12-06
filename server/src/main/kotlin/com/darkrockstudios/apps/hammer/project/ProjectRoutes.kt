@@ -2,6 +2,8 @@ package com.darkrockstudios.apps.hammer.project
 
 import com.darkrockstudios.apps.hammer.account.AccountsRepository
 import com.darkrockstudios.apps.hammer.base.http.ApiErrorCode
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
+import com.darkrockstudios.apps.hammer.collaboration.EntityEditRepository
 import com.darkrockstudios.apps.hammer.base.http.ApiProjectEntity
 import com.darkrockstudios.apps.hammer.base.http.ClientEntityState
 import com.darkrockstudios.apps.hammer.base.http.DeleteIdsResponse
@@ -193,6 +195,7 @@ private fun Route.endProjectSync() {
 
 private fun Route.uploadEntity() {
 	val projectEntityRepository: ProjectEntityRepository = get()
+	val entityEdits: EntityEditRepository = get()
 
 	post("/upload_entity/{entityId}") {
 		val log = call.application.log
@@ -237,8 +240,15 @@ private fun Route.uploadEntity() {
 			force ?: false,
 		)
 		if (isSuccess(result)) {
+			// Last edited by (Little Dragon build): every accepted upload records its caller.
+			val edit = entityEdits.recordEdit(access, entity.id, principal.id)
+			if (edit != null && entityEdits.isShared(access)) call.appendEditHeaders(edit)
 			call.respond(SaveEntityResponse(result.isSuccess))
 		} else {
+			if (result.exception is EntityConflictException) {
+				// Who saved the server's copy, so the conflict screen can say whose edit it is.
+				entityEdits.entityEdit(access, entity.id)?.let { call.appendEditHeaders(it) }
+			}
 			respondUploadEntityFailure(log, entityId, originalHash, result)
 		}
 	}
@@ -319,6 +329,7 @@ private suspend fun RoutingContext.respondConflictedEntity(entity: ApiProjectEnt
 
 private fun Route.downloadEntity(log: Logger) {
 	val projectEntityRepository: ProjectEntityRepository = get()
+	val entityEdits: EntityEditRepository = get()
 
 	get("/download_entity/{entityId}") {
 		val principal = call.principal<ServerUserIdPrincipal>()!!
@@ -332,6 +343,10 @@ private fun Route.downloadEntity(log: Logger) {
 		val result = projectEntityRepository.loadEntity(principal.id, access.owner, projectDef, entityId, syncId)
 
 		if (isSuccess(result)) {
+			// Last edited by (Little Dragon build): a shared book's entities carry their last editor.
+			if (entityHash == null || entityHash != result.data.hash()) {
+				if (entityEdits.isShared(access)) entityEdits.entityEdit(access, entityId)?.let { call.appendEditHeaders(it) }
+			}
 			respondDownloadedEntity(log, entityId, entityHash, result.data)
 		} else {
 			respondDownloadFailure(log, entityId, result)
@@ -561,4 +576,9 @@ private fun Route.deleteEntity() {
 			}
 		}
 	}
+}
+
+/** The [ServerEdit] headers ("last edited by", Little Dragon build). */
+private fun io.ktor.server.application.ApplicationCall.appendEditHeaders(edit: ServerEdit) {
+	edit.toHeaders().forEach { (name, value) -> response.headers.append(name, value) }
 }

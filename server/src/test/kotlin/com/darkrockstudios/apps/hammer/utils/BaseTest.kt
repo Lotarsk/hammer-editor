@@ -177,6 +177,16 @@ fun Application.setupKtorTestKoin(baseTest: BaseTest, vararg modules: Module) {
 				// The story and co-author pages inject these; a test module that defines its own overrides them.
 				single<ProjectAccessResolver> { mockk(relaxed = true) }
 				single<ProjectMemberRepository> { mockk(relaxed = true) }
+				// Little Dragon build: collaboration beans the project, projects and co-author routes inject.
+				single<com.darkrockstudios.apps.hammer.collaboration.EntityEditRepository> { mockk(relaxed = true) }
+				single<com.darkrockstudios.apps.hammer.collaboration.CollaborationService> {
+					mockk(relaxed = true) {
+						io.mockk.coEvery { memberPolicies(any()) } returns emptyMap()
+						io.mockk.coEvery { invitations(any()) } returns emptyList()
+						io.mockk.coEvery { endedAccess(any(), any()) } returns emptyList()
+					}
+				}
+				single<com.darkrockstudios.apps.hammer.collaboration.CollaborationLog> { mockk(relaxed = true) }
 				// The projects routes inject this.
 				single<DeleteProjectUseCase> { mockk(relaxed = true) }
 				single { RecurringTaskRegistry() }

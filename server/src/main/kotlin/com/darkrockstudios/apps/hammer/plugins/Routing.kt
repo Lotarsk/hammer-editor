@@ -1,5 +1,6 @@
 package com.darkrockstudios.apps.hammer.plugins
 
+import com.darkrockstudios.apps.hammer.collaboration.collaborationRoutes
 import com.darkrockstudios.apps.hammer.ServerConfig
 import com.darkrockstudios.apps.hammer.account.accountRoutes
 import com.darkrockstudios.apps.hammer.admin.adminRoutes
@@ -26,6 +27,7 @@ fun Application.configureRouting(serverConfig: ServerConfig = ServerConfig()) {
 		route(API_ROUTE_PREFIX) {
 			accountRoutes()
 			projectsRoutes()
+			collaborationRoutes()
 			ideasRoutes()
 			projectRoutes(logger)
 			adminRoutes()

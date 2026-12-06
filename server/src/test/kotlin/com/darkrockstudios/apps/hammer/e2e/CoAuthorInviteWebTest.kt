@@ -229,7 +229,8 @@ class CoAuthorInviteWebTest : WebEndToEndTest() {
 			assertFalse(revoked.bodyAsText().contains("pat@test.com"))
 			assertEquals(emptyList(), invitedEmails())
 
-			val removed = owner.hxDelete("members/${accountId(memberEmail)}")
+			// Little Dragon build: removal takes a reason.
+			val removed = owner.hxDelete("members/${accountId(memberEmail)}?reason=Finished")
 			assertEquals(HttpStatusCode.OK, removed.status)
 			assertFalse(removed.bodyAsText().contains("Member Pen"))
 			assertTrue(memberIds().isEmpty())

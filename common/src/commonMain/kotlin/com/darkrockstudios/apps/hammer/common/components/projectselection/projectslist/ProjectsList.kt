@@ -1,5 +1,8 @@
 package com.darkrockstudios.apps.hammer.common.components.projectselection.projectslist
 
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
+import com.darkrockstudios.apps.hammer.base.http.ApiInvitation
+import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.InvitationAnswer
 import com.arkivanov.decompose.router.slot.ChildSlot
 import com.arkivanov.decompose.value.Value
 import com.darkrockstudios.apps.hammer.base.GroupId
@@ -42,8 +45,11 @@ interface ProjectsList : HammerComponent, ComponentToaster {
 	/** [alsoDeleteOnServer] matters only for a project with sync off, see [ModalDestination.ProjectDelete]. */
 	fun deleteProject(projectDef: ProjectDef, alsoDeleteOnServer: Boolean = false)
 
-	/** Leaves a project shared with this account, keeping the local copy; see [ModalDestination.ProjectLeave]. */
-	fun leaveProject(projectDef: ProjectDef)
+	/**
+	 * Leaves a project shared with this account, giving [reason]; see [ModalDestination.ProjectLeave].
+	 * Little Dragon build: the project syncs first, then is left, then its copy policy applies.
+	 */
+	fun leaveProject(projectDef: ProjectDef, reason: String)
 	fun renameProject(projectDef: ProjectDef, newName: String)
 
 	/** For the account's own projects: on takes effect at once, off first asks, see [ModalDestination.ProjectSyncOff]. */
@@ -59,6 +65,9 @@ interface ProjectsList : HammerComponent, ComponentToaster {
 
 	/** Resolves the pending story-idea sync conflict; null leaves the idea unsynced this session. */
 	fun resolveIdeaConflict(resolution: StoryIdea?)
+
+	/** Little Dragon build: answers the pending invitation to collaborate; null asks again next sync. */
+	fun answerInvitation(answer: InvitationAnswer?)
 	suspend fun loadProjectMetadata(projectDef: ProjectDef): ProjectMetadata?
 	fun onProjectNameUpdate(newProjectName: String)
 	fun showProjectRename(projectDef: ProjectDef)
@@ -118,6 +127,8 @@ interface ProjectsList : HammerComponent, ComponentToaster {
 		val projectsStatus: Map<String, ProjectSyncStatus> = emptyMap(),
 		// A mid-sync question for the user, meaningless after process death.
 		@Transient val ideaConflict: IdeaConflict? = null,
+		// Little Dragon build: likewise a mid-sync question, whether to join a book another author shared.
+		@Transient val invitation: ApiInvitation? = null,
 	)
 
 	@Serializable
@@ -151,7 +162,12 @@ interface ProjectsList : HammerComponent, ComponentToaster {
 			val deletesOnServer: Boolean = false,
 		) : ModalDestination()
 		/** Deleting a project shared with this account leaves it instead; closed by [dismissProjectDelete]. */
-		data class ProjectLeave(val projectDef: ProjectDef, val ownerName: String?) : ModalDestination()
+		data class ProjectLeave(
+			val projectDef: ProjectDef,
+			val ownerName: String?,
+			/** Little Dragon build: what leaving does to this copy, as the server last reported. */
+			val copyPolicy: ApiCopyPolicy? = null,
+		) : ModalDestination()
 		/** States what turning sync off on this device means before it does. */
 		data class ProjectSyncOff(val projectDef: ProjectDef) : ModalDestination()
 		data class GroupCreate(val parent: GroupDef?) : ModalDestination()

@@ -10,6 +10,7 @@ import com.darkrockstudios.apps.hammer.common.data.projectsrepository.ProjectTre
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.ProjectAttributeAction.MoveLocally
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.ProjectAttributeAction.MoveOnServer
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.ProjectAttributeAction.RenameLocally
+import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.sharedNameCandidates
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.ProjectAttributeAction.RenameOnServer
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.nearestLocalGroup
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.reconcileProjectAttributes
@@ -179,8 +180,31 @@ class ProjectAttributeReconcilerTest {
 
 		val result = reconcile(local, group, server, ProjectBaseline("Theirs")).single()
 
-		assertEquals(listOf(RenameLocally("Theirs"), MoveLocally(null)), result.actions)
+		// Little Dragon build: with the "(shared)" names to fall back on when "Theirs" is taken here.
+		val fallbacks = sharedNameCandidates("Theirs").drop(1).toList()
+		assertEquals(listOf(RenameLocally("Theirs", fallbacks), MoveLocally(null)), result.actions)
 		assertEquals(ProjectBaseline("Theirs"), result.baseline)
+	}
+
+	@Test
+	fun `a shared project kept as Name (shared) agrees with the owner's Name (Little Dragon build)`() {
+		val local = project("Theirs (shared 2)")
+		val server = ApiProjectDefinition("Theirs", local.id, ownerId = 7L, ownerName = "Alice")
+
+		val result = reconcile(local, null, server, ProjectBaseline("Theirs")).single()
+
+		assertTrue(result.actions.none { it is RenameLocally })
+		assertEquals(ProjectBaseline("Theirs"), result.baseline)
+	}
+
+	@Test
+	fun `an own project named like a shared fallback is renamed as usual (Little Dragon build)`() {
+		val local = project("Theirs (shared)")
+		val server = ApiProjectDefinition("Theirs", local.id)
+
+		val result = reconcile(local, null, server, ProjectBaseline("Theirs (shared)")).single()
+
+		assertEquals(listOf(RenameLocally("Theirs")), result.actions)
 	}
 
 	@Test

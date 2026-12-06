@@ -13,8 +13,11 @@ import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.ProjectBasel
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.RenamedProject
 
 sealed interface ProjectAttributeAction {
-	/** [name] is already safe to store on this device. */
-	data class RenameLocally(val name: String) : ProjectAttributeAction
+	/**
+	 * [name] is already safe to store on this device. Little Dragon build: a shared book that cannot take
+	 * [name] because it is taken here tries [fallbacks] ("Name (shared)" and so on) in order.
+	 */
+	data class RenameLocally(val name: String, val fallbacks: List<String> = emptyList()) : ProjectAttributeAction
 	data class RenameOnServer(val name: String) : ProjectAttributeAction
 
 	/** Into the server's group [groupId], or the top level when null. */
@@ -74,10 +77,17 @@ fun reconcileProjectAttributes(
 			val actions = mutableListOf<ProjectAttributeAction>()
 			val shared = remote.ownerId != null
 
-			val name = nameThreeWay(project.name, remote.name, baseline?.name).ownerDecides(shared)
+			val localSafeRemote = ProjectsRepository.toLocalSafeName(remote.name)
+			// Little Dragon build: a shared book kept under "Name (shared)" because "Name" is taken here agrees.
+			val sharedCandidates = if (shared) sharedNameCandidates(localSafeRemote).toList() else emptyList()
+			val name = if (shared && project.name in sharedCandidates) {
+				Winner.Agree
+			} else {
+				nameThreeWay(project.name, remote.name, baseline?.name).ownerDecides(shared)
+			}
 			when (name) {
 				Winner.TakeServer ->
-					actions += ProjectAttributeAction.RenameLocally(ProjectsRepository.toLocalSafeName(remote.name))
+					actions += ProjectAttributeAction.RenameLocally(localSafeRemote, sharedCandidates.drop(1))
 
 				Winner.PushLocal -> actions += ProjectAttributeAction.RenameOnServer(project.name)
 				Winner.Agree -> Unit

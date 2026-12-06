@@ -3,6 +3,7 @@ package com.darkrockstudios.apps.hammer.account
 import com.darkrockstudios.apps.hammer.Account
 import com.darkrockstudios.apps.hammer.admin.WhiteListRepository
 import com.darkrockstudios.apps.hammer.database.UserDataPurgeDao
+import com.darkrockstudios.apps.hammer.project.ProjectMemberRepository
 import com.darkrockstudios.apps.hammer.project.ProjectSyncKey
 import com.darkrockstudios.apps.hammer.project.ProjectSynchronizationSession
 import com.darkrockstudios.apps.hammer.projects.ProjectsSynchronizationSession
@@ -27,6 +28,8 @@ class AccountDeletionUseCase(
 	private val projectsSyncManager: SyncSessionManager<Long, ProjectsSynchronizationSession>,
 	private val projectSyncManager: SyncSessionManager<ProjectSyncKey, ProjectSynchronizationSession>,
 	private val clock: Clock,
+	/** Little Dragon build: ends the account's co-authorships and invites; null leaves them (upstream's tests). */
+	private val projectMemberRepository: ProjectMemberRepository? = null,
 ) {
 	/**
 	 * Flags the account as deleted and locks it out everywhere: auth tokens are
@@ -67,6 +70,8 @@ class AccountDeletionUseCase(
 		accountsRepository.forceLogout(account.email)
 		projectsSyncManager.terminateSession(userId)
 		projectSyncManager.terminateSessions { it.userId == userId }
+		// Little Dragon build: before the pen name goes, so the collaboration record names them as known.
+		projectMemberRepository?.removeAccount(userId)
 		releasePenName(userId)
 		accountsRepository.updateCommunityMember(userId, false)
 

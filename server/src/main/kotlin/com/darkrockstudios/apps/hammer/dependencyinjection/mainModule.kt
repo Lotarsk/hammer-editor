@@ -153,6 +153,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import net.peanuuutz.tomlkt.Toml
 import okio.FileSystem
+import com.darkrockstudios.apps.hammer.collaboration.CollaborationEventDao
+import com.darkrockstudios.apps.hammer.collaboration.CollaborationLog
+import com.darkrockstudios.apps.hammer.collaboration.CollaborationService
+import com.darkrockstudios.apps.hammer.collaboration.EntityEditRepository
 import org.koin.core.module.dsl.onClose
 import org.koin.core.module.dsl.withOptions
 import org.koin.core.qualifier.named
@@ -240,11 +244,16 @@ fun mainModule(
 	factory {
 		ProbeProjectChangesUseCase(get(), get(), get(), get(named(PROJECT_SYNC_MANAGER)))
 	}
-	factory<DeleteProjectUseCase>()
+	factory { DeleteProjectUseCase(get(), get(), get<CollaborationLog>()) }
 	single<ProjectEntityRepository>()
 	single<ProjectAccessResolver>()
-	single { ProjectMemberRepository(get(), get(), get(), get(), get(named(PROJECT_SYNC_MANAGER))) }
+	// Little Dragon build: the collaboration record is passed in, so every membership change is recorded.
+	single { ProjectMemberRepository(get(), get(), get(), get(), get(named(PROJECT_SYNC_MANAGER)), get<CollaborationLog>()) }
+	single<CollaborationEventDao>()
+	single<CollaborationLog>()
+	single<CollaborationService>()
 	single<ProjectAccessRepository>()
+	single<EntityEditRepository>()
 	single<ServerWritingActivityRepository>()
 	single<ServerProjectDataRepository>()
 	single { ServerIdeasRepository(get(), get(), get(), get(), get(), get(), get()) }
@@ -337,6 +346,7 @@ fun mainModule(
 			projectsSyncManager = get(named(PROJECTS_SYNC_MANAGER)),
 			projectSyncManager = get(named(PROJECT_SYNC_MANAGER)),
 			clock = get(),
+			projectMemberRepository = get(),
 		)
 	}
 	single<PasswordResetRepository>()

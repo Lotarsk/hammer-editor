@@ -2,6 +2,7 @@ package com.darkrockstudios.apps.hammer.e2e
 
 import com.darkrockstudios.apps.hammer.base.GroupId
 import com.darkrockstudios.apps.hammer.base.ProjectId
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
 import com.darkrockstudios.apps.hammer.base.http.ApiErrorCode
 import com.darkrockstudios.apps.hammer.base.http.ApiProjectDefinition
 import com.darkrockstudios.apps.hammer.base.http.EntityHash
@@ -310,6 +311,8 @@ class CoAuthoringTest : ProjectSyncTestBase() {
 						groupId = null,
 						ownerId = ownerId,
 						ownerName = "Owner Pen",
+						// Little Dragon build: a shared project carries the co-author's copy policy.
+						copyPolicy = ApiCopyPolicy.DELETE,
 					)
 				),
 				memberProjects,

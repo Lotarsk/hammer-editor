@@ -1,5 +1,7 @@
 package components.storyeditor.sceneeditor
 
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
+import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntityEditsDatasource
 import com.arkivanov.essenty.lifecycle.create
 import com.darkrockstudios.apps.hammer.Res
 import com.darkrockstudios.apps.hammer.scene_editor_toast_save_failed
@@ -74,6 +76,7 @@ class SceneEditorComponentTest : ComponentTest() {
 
 	private var globalSettings = settings()
 
+	private lateinit var entityEdits: EntityEditsDatasource
 	private var closeCount = 0
 	private var focusShownFor: SceneItem? = null
 	private var readerShownFor: SceneItem? = null
@@ -120,8 +123,11 @@ class SceneEditorComponentTest : ComponentTest() {
 		every { sceneEditor.subscribeToSceneUpdates(any(), capture(sceneTreeCallback)) } returns mockk(relaxed = true)
 
 		projectDictionary = mockk(relaxed = true)
+		entityEdits = mockk(relaxed = true)
+		coEvery { entityEdits.get(any()) } returns null
 
 		setupComponentKoin(module {
+			single { entityEdits }
 			single<GlobalSettingsStore> { settingsStore }
 			single<ProjectSpellCheckService> { spellCheck }
 			single { projectDictionary }
@@ -195,6 +201,18 @@ class SceneEditorComponentTest : ComponentTest() {
 		language.emit("fr")
 		advanceUntilIdle()
 		assertEquals("fr", comp.state.value.language)
+	}
+
+	@Test
+	fun `a shared scene's last edit is loaded with its content (Little Dragon build)`() = runTest(mainTestDispatcher) {
+		val edit = ServerEdit("Member Pen", Instant.parse("2026-11-08T09:00:00Z"))
+		coEvery { entityEdits.get(sceneItem.id) } returns edit
+
+		val component = newComponent()
+		component.onCreate()
+		advanceUntilIdle()
+
+		assertEquals(edit, component.state.value.lastEdit)
 	}
 
 	@Test

@@ -173,10 +173,12 @@ class CoAuthoringSyncTest : CoAuthoringTestBase() {
 
 		on(coAuthorDevice) {
 			val def = assertNotNull(localProject(shared.name))
-			assertTrue(get<ProjectsService>().leaveProject(def))
+			assertTrue(get<ProjectsService>().leaveProject(def, "Finished my part"))
 			val result = fullSync()
 			assertTrue(result.accountSuccess)
-			assertEquals(ProjectSyncOutcome.Skipped, result.projects[shared.name])
+			// Little Dragon build: a leave is queued and the project syncs once more before leaving, so
+			// nothing written on this device is lost; upstream skipped it.
+			assertEquals(ProjectSyncOutcome.Unchanged, result.projects[shared.name])
 			assertParked(shared.name)
 			val client = openClient(shared.name)
 			assertEquals("owner wrote scene 1", client.readScene(shared.sceneIds.first()))

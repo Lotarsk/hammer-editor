@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
+import androidx.compose.ui.platform.testTag
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.darkrockstudios.apps.hammer.common.compose.WindowSizeClass
 import com.darkrockstudios.apps.hammer.common.compose.rememberWindowSizeClass
 import androidx.compose.runtime.*
@@ -26,8 +28,12 @@ import com.darkrockstudios.apps.hammer.common.compose.designsystem.*
 import com.darkrockstudios.apps.hammer.common.compose.resources.get
 import com.darkrockstudios.apps.hammer.common.data.timelinerepository.toCompactText
 import com.darkrockstudios.apps.hammer.common.projectselection.SyncLogList
+import com.darkrockstudios.apps.hammer.common.util.format
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 private val DialogMaxWidth = 800.dp
 
@@ -146,6 +152,7 @@ internal fun ProjectSynchronizationContent(
 				when {
 					projectDataConflict != null || conflict != null -> ConflictBody(
 						summary = rememberConflictSummary(conflict, projectDataConflict),
+						serverEdit = if (conflict != null) state.conflictServerEdit else null,
 						infoMessage = if (conflict != null) Res.string.sync_conflict_merge_explained.get() else null,
 						onInfoClick = { msg ->
 							scope.launch {
@@ -332,6 +339,7 @@ private fun rememberConflictSummary(
 @Composable
 private fun ConflictBody(
 	summary: ConflictSummary,
+	serverEdit: ServerEdit?,
 	infoMessage: String?,
 	onInfoClick: (String) -> Unit,
 	content: @Composable () -> Unit,
@@ -339,6 +347,7 @@ private fun ConflictBody(
 	Column(modifier = Modifier.fillMaxSize()) {
 		ConflictHeaderStrip(
 			summary = summary,
+			serverEdit = serverEdit,
 			infoMessage = infoMessage,
 			onInfoClick = if (infoMessage != null) onInfoClick else null,
 		)
@@ -351,6 +360,7 @@ private fun ConflictBody(
 @Composable
 private fun ConflictHeaderStrip(
 	summary: ConflictSummary,
+	serverEdit: ServerEdit?,
 	infoMessage: String?,
 	onInfoClick: ((String) -> Unit)?,
 ) {
@@ -402,6 +412,18 @@ private fun ConflictHeaderStrip(
 						}
 					}
 				}
+				if (serverEdit != null) {
+					// On a shared project, whose edit the server's side is.
+					Text(
+						text = Res.string.sync_conflict_server_edited_by.get(
+							serverEdit.editorName,
+							formatEditDate(serverEdit.editedAt),
+						),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.testTag(ConflictServerEditTestTag),
+					)
+				}
 			}
 		}
 		HorizontalDivider(
@@ -410,3 +432,8 @@ private fun ConflictHeaderStrip(
 		)
 	}
 }
+
+const val ConflictServerEditTestTag = "conflict-server-edit"
+
+private fun formatEditDate(instant: Instant): String =
+	instant.toLocalDateTime(TimeZone.currentSystemDefault()).format("dd MMM `yy HH:mm")

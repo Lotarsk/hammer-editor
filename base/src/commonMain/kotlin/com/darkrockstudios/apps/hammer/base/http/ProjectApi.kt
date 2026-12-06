@@ -1,17 +1,22 @@
 package com.darkrockstudios.apps.hammer.base.http
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlin.time.Instant
 
 @Serializable
 data class SaveEntityResponse(
-	val saved: Boolean
+	val saved: Boolean,
+	/** Read from the [HEADER_EDITED_BY] / [HEADER_EDITED_AT] headers of a shared book, not the body. */
+	@Transient val serverEdit: ServerEdit? = null,
 )
 
 @Serializable
 data class LoadEntityResponse(
 	val type: ApiProjectEntity.Type,
-	val entity: ApiProjectEntity
+	val entity: ApiProjectEntity,
+	/** Read from the [HEADER_EDITED_BY] / [HEADER_EDITED_AT] headers of a shared book, not the body. */
+	@Transient val serverEdit: ServerEdit? = null,
 ) {
 	constructor(scene: ApiProjectEntity.SceneEntity) : this(ApiProjectEntity.Type.SCENE, scene)
 	constructor(note: ApiProjectEntity.NoteEntity) : this(ApiProjectEntity.Type.NOTE, note)

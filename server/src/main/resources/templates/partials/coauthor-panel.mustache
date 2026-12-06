@@ -6,6 +6,7 @@
 	</div>
 	<div class="review-panel__content">
 		<p class="review-panel__description">{{msg.coauthor_panel_description}}</p>
+		{{#hasLastEdit}}<p class="coauthor-panel__note coauthor-last-edit"><i class="fas fa-pen-nib" aria-hidden="true"></i> <span>{{lastEdit}}</span></p>{{/hasLastEdit}}
 
 		{{#hasCoauthorPeople}}
 			<div class="review-card-list">
@@ -16,12 +17,28 @@
 							<span class="review-card__status coauthor-status--member">{{msg.coauthor_status_member}}</span>
 						</div>
 						<span class="review-card__meta">{{meta}}</span>
+						<span class="review-card__meta coauthor-policy__current">{{policyText}}</span>
+						<!-- Little Dragon build: change the copy policy (recorded, with an optional reason). -->
+						<form class="coauthor-policy__change"
+							  hx-post="/story/{{projectNameForUrl}}/coauthors/members/{{userId}}/policy"
+							  hx-target="#coauthor-panel"
+							  hx-swap="outerHTML">
+							<label class="form-field__label form-field__label--small" for="coauthor-policy-{{userId}}">{{msg.coauthor_policy_change_label}}</label>
+							<select id="coauthor-policy-{{userId}}" name="copyPolicy" class="form-input">
+								<option value="delete" {{#policyDelete}}selected{{/policyDelete}}>{{msg.coauthor_policy_delete}}</option>
+								<option value="keep" {{#policyKeep}}selected{{/policyKeep}}>{{msg.coauthor_policy_keep}}</option>
+							</select>
+							<input type="text" name="reason" class="form-input" maxlength="500" autocomplete="off"
+								   placeholder="{{msg.coauthor_policy_change_reason}}">
+							<button type="submit" class="review-card__revoke">
+								<i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> {{msg.coauthor_policy_change}}
+							</button>
+						</form>
 						<div class="review-card__actions">
 							<button type="button" class="review-card__revoke"
-									hx-delete="/story/{{projectNameForUrl}}/coauthors/members/{{userId}}"
-									hx-target="#coauthor-panel"
-									hx-swap="outerHTML"
-									hx-confirm="{{msg.coauthor_remove_confirm}}">
+									hx-get="/story/{{projectNameForUrl}}/coauthors/members/{{userId}}/remove-dialog"
+									hx-target="#coauthor-dialog-container"
+									hx-swap="innerHTML">
 								<i class="fa-solid fa-user-minus" aria-hidden="true"></i> {{msg.coauthor_remove}}
 							</button>
 						</div>

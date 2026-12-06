@@ -1,5 +1,6 @@
 package com.darkrockstudios.apps.hammer.common.components.storyeditor.sceneeditor
 
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
 import com.darkrockstudios.apps.hammer.common.components.ComponentToaster
@@ -86,5 +87,7 @@ interface SceneEditor : HammerComponent, ComponentToaster {
 		/** Whether [language] has been read, so text diagnostics wait for it rather than guess. */
 		val languageLoaded: Boolean = false,
 		val spellCheckingEnabled: Boolean = true,
+		/** Who last saved this scene on the server, for a shared book ("last edited by", Little Dragon build). */
+		val lastEdit: ServerEdit? = null,
 	)
 }

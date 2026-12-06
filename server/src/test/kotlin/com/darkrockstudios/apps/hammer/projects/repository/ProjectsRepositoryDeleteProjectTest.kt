@@ -27,6 +27,7 @@ class ProjectsRepositoryDeleteProjectTest : ProjectsRepositoryBaseTest() {
 		last_id = 0,
 		last_sync = Instant.DISTANT_PAST,
 		group_id = null,
+		created_at = Instant.DISTANT_PAST,
 	)
 
 	@Test

@@ -8,9 +8,13 @@ CREATE TABLE project_invite (
     email TEXT NOT NULL,
     invited_by BIGINT NOT NULL,
     created_at TIMESTAMPTZ AS Instant NOT NULL DEFAULT NOW(),
+    -- Little Dragon build: the copy policy the owner set when inviting; the invitation shows it, and
+    -- accepting carries it over to project_member.
+    copy_policy TEXT NOT NULL DEFAULT 'delete',
     FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE,
     FOREIGN KEY(invited_by) REFERENCES account(id) ON DELETE CASCADE,
-    UNIQUE(project_id, email)
+    UNIQUE(project_id, email),
+    CONSTRAINT project_invite_copy_policy_check CHECK (copy_policy IN ('delete', 'keep'))
 );
 
 CREATE INDEX project_invite_email_idx ON project_invite (email);
@@ -39,6 +43,10 @@ deleteAllOnUserProjects:
 DELETE FROM project_invite
 WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);
 
+-- The invite's id, for the Little Dragon build's side tables.
+getInviteId:
+SELECT id FROM project_invite WHERE project_id = :projectId AND email = CAST(:email AS CITEXT);
+
 countInvites:
 SELECT count(*) FROM project_invite WHERE project_id = :projectId;
 
@@ -61,9 +69,15 @@ deleteInviteForEmail:
 DELETE FROM project_invite WHERE id = :id AND email = CAST(:email AS CITEXT);
 
 getInvitesForEmail:
-SELECT i.id, i.created_at, p.uuid AS project_uuid, p.name AS project_name, p.user_id AS owner_id, owner.pen_name AS owner_name
+SELECT i.id, i.created_at, i.copy_policy, p.uuid AS project_uuid, p.name AS project_name, p.user_id AS owner_id, owner.pen_name AS owner_name
 FROM project_invite i
 JOIN project p ON p.id = i.project_id
 JOIN account owner ON owner.id = p.user_id
 WHERE i.email = CAST(:email AS CITEXT)
 ORDER BY i.created_at;
+
+-- Little Dragon build: an invite with the owner's copy policy.
+insertInviteWithPolicy:
+INSERT INTO project_invite(project_id, email, invited_by, copy_policy)
+VALUES (:projectId, :email, :invitedBy, :copyPolicy)
+ON CONFLICT DO NOTHING;

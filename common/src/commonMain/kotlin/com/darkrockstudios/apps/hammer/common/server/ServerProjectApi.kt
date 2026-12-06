@@ -2,6 +2,9 @@ package com.darkrockstudios.apps.hammer.common.server
 
 import com.darkrockstudios.apps.hammer.base.ProjectId
 import com.darkrockstudios.apps.hammer.base.http.*
+import com.darkrockstudios.apps.hammer.base.http.HEADER_EDITED_AT
+import com.darkrockstudios.apps.hammer.base.http.HEADER_EDITED_BY
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.darkrockstudios.apps.hammer.base.http.synchronizer.EntityConflictException
 import com.darkrockstudios.apps.hammer.common.data.globalsettings.GlobalSettingsStore
 import com.darkrockstudios.apps.hammer.common.dependencyinjection.encodeUrlPathSegment
@@ -86,7 +89,9 @@ class ServerProjectApi(
 	): Result<SaveEntityResponse> {
 		return post(
 			path = "/api/project/$userId/${projectId.id.encodeUrlPathSegment()}/upload_entity/${entity.id}",
-			parse = { it.body() },
+			parse = { response ->
+				response.body<SaveEntityResponse>().copy(serverEdit = response.serverEdit())
+			},
 			builder = {
 				contentType(ContentType.Application.Json)
 				headers {
@@ -111,41 +116,51 @@ class ServerProjectApi(
 			failureHandler = { response ->
 				if (response.status == HttpStatusCode.Conflict) {
 					val jsonStr = response.bodyAsText()
+					val serverEdit = ServerEdit.fromHeaders(
+						response.headers[HEADER_EDITED_BY],
+						response.headers[HEADER_EDITED_AT],
+					)
 					when (entity.type) {
 						ApiProjectEntity.Type.SCENE -> EntityConflictException.SceneConflictException(
 							json.decodeFromString<ApiProjectEntity.SceneEntity>(
 								jsonStr
-							)
+							),
+							serverEdit,
 						)
 
 						ApiProjectEntity.Type.NOTE -> EntityConflictException.NoteConflictException(
 							json.decodeFromString<ApiProjectEntity.NoteEntity>(
 								jsonStr
-							)
+							),
+							serverEdit,
 						)
 
 						ApiProjectEntity.Type.TIMELINE_EVENT -> EntityConflictException.TimelineEventConflictException(
 							json.decodeFromString<ApiProjectEntity.TimelineEventEntity>(
 								jsonStr
-							)
+							),
+							serverEdit,
 						)
 
 						ApiProjectEntity.Type.ENCYCLOPEDIA_ENTRY -> EntityConflictException.EncyclopediaEntryConflictException(
 							json.decodeFromString<ApiProjectEntity.EncyclopediaEntryEntity>(
 								jsonStr
-							)
+							),
+							serverEdit,
 						)
 
 						ApiProjectEntity.Type.SCENE_DRAFT -> EntityConflictException.SceneDraftConflictException(
 							json.decodeFromString<ApiProjectEntity.SceneDraftEntity>(
 								jsonStr
-							)
+							),
+							serverEdit,
 						)
 
 						ApiProjectEntity.Type.IMAGE -> EntityConflictException.ImageConflictException(
 							json.decodeFromString<ApiProjectEntity.ImageEntity>(
 								jsonStr
-							)
+							),
+							serverEdit,
 						)
 					}
 				} else {
@@ -171,7 +186,7 @@ class ServerProjectApi(
 					ApiProjectEntity.Type.fromString(type)
 				} ?: throw IllegalStateException("Missing entity-type header")
 
-				return@get when (type) {
+				val loaded = when (type) {
 					ApiProjectEntity.Type.SCENE -> LoadEntityResponse(response.body<ApiProjectEntity.SceneEntity>())
 					ApiProjectEntity.Type.NOTE -> LoadEntityResponse(response.body<ApiProjectEntity.NoteEntity>())
 					ApiProjectEntity.Type.TIMELINE_EVENT -> LoadEntityResponse(response.body<ApiProjectEntity.TimelineEventEntity>())
@@ -179,6 +194,7 @@ class ServerProjectApi(
 					ApiProjectEntity.Type.SCENE_DRAFT -> LoadEntityResponse(response.body<ApiProjectEntity.SceneDraftEntity>())
 					ApiProjectEntity.Type.IMAGE -> LoadEntityResponse(response.body<ApiProjectEntity.ImageEntity>())
 				}
+				return@get loaded.copy(serverEdit = response.serverEdit())
 			},
 			failureHandler = { response ->
 				when (response.status) {
@@ -217,3 +233,7 @@ class ServerProjectApi(
 
 class EntityNotModifiedException(val entityId: Int) : Exception()
 class EntityNotFoundException(val entityId: Int) : Exception()
+
+/** Who last saved the entity, when the server says (a shared book; "last edited by", Little Dragon build). */
+private fun HttpResponse.serverEdit(): ServerEdit? =
+	ServerEdit.fromHeaders(headers[HEADER_EDITED_BY], headers[HEADER_EDITED_AT])

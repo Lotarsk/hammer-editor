@@ -213,6 +213,8 @@ fun SceneEditorUi(
 					color = MaterialTheme.colorScheme.outlineVariant,
 				)
 
+				SceneLastEdited(state.lastEdit)
+
 				MarkdownFormatBar(
 					markdownState = markdownExtension,
 					decreaseTextSize = component::decreaseTextSize,

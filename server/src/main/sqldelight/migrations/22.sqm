@@ -1,0 +1,7 @@
+-- Migration 22 -> 23: who last saved each entity, and when ("last edited by") (Little Dragon build). Mirrors
+-- StoryEntity.sq for already-deployed databases.
+
+ALTER TABLE story_entity ADD COLUMN edited_by BIGINT;
+ALTER TABLE story_entity ADD COLUMN edited_at TIMESTAMPTZ;
+ALTER TABLE story_entity ADD CONSTRAINT story_entity_edited_by_fkey
+    FOREIGN KEY(edited_by) REFERENCES account(id) ON DELETE SET NULL;

@@ -1,5 +1,7 @@
 package com.darkrockstudios.apps.hammer.frontend
 
+import com.darkrockstudios.apps.hammer.collaboration.EntityEditRepository
+import org.koin.ktor.ext.get
 import com.darkrockstudios.apps.hammer.ServerConfig
 import com.darkrockstudios.apps.hammer.account.AccountDeletionUseCase
 import com.darkrockstudios.apps.hammer.account.AccountsRepository
@@ -664,6 +666,18 @@ private suspend fun ApplicationCall.invitesModel(
 						invite.ownerName ?: localizedMsg(locale, "dashboard_shared_by_unknown"),
 					),
 				)
+				// Little Dragon build: the copy policy the owner set; accepting agrees to it.
+				put(
+					"termsLine",
+					localizedMsg(
+						locale,
+						if (invite.copyPolicy == com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy.KEEP) {
+							"dashboard_invite_terms_keep"
+						} else {
+							"dashboard_invite_terms_delete"
+						},
+					),
+				)
 				put("penNameDraft", if (isErrored) penNameDraft else "")
 				put("hasError", isErrored && error != null)
 				put("error", if (isErrored) error.orEmpty() else "")
@@ -679,6 +693,7 @@ private suspend fun ApplicationCall.sharedProjectsModel(
 ): Map<String, Any> {
 	val locale = getLocale()
 	val shared = projectAccessResolver.memberProjects(userId).sortedByDescending { it.lastSync }
+	val entityEdits = application.get<EntityEditRepository>()
 	return mapOf(
 		"hasSharedProjects" to shared.isNotEmpty(),
 		"sharedProjects" to shared.map {
@@ -691,7 +706,7 @@ private suspend fun ApplicationCall.sharedProjectsModel(
 					it.ownerName ?: localizedMsg(locale, "dashboard_shared_by_unknown"),
 				),
 				"lastSync" to formatSyncDate(it.lastSync),
-			)
+			) + lastEditModel(entityEdits.lastEdit(it.owner, it.projectDef.uuid))
 		},
 	)
 }

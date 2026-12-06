@@ -1,0 +1,29 @@
+-- Little Dragon build: an invite the owner made by pen name. The invite itself stays upstream's row,
+-- addressed to the account's email so the invitee finds it as any other; this side table keeps the
+-- pen name the owner typed, which the owner's panel shows instead of the address.
+CREATE TABLE project_invite_pen_name (
+    invite_id BIGINT NOT NULL PRIMARY KEY,
+    pen_name TEXT NOT NULL,
+    FOREIGN KEY(invite_id) REFERENCES project_invite(id) ON DELETE CASCADE
+);
+
+recordPenName:
+INSERT INTO project_invite_pen_name(invite_id, pen_name)
+VALUES (:inviteId, :penName)
+ON CONFLICT DO NOTHING;
+
+-- Pen names for the project's pending invites made by pen name.
+getPenNamesForProject:
+SELECT n.invite_id, n.pen_name
+FROM project_invite_pen_name n
+JOIN project_invite i ON i.id = n.invite_id
+WHERE i.project_id = :projectId;
+
+getPenName:
+SELECT pen_name FROM project_invite_pen_name WHERE invite_id = :inviteId;
+
+-- Rows whose invite is gone; the cascade does this, but the account purge also runs with foreign
+-- keys off in tests.
+deleteOrphans:
+DELETE FROM project_invite_pen_name
+WHERE invite_id NOT IN (SELECT id FROM project_invite);
