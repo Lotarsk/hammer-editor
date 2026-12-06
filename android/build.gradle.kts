@@ -127,6 +127,9 @@ android {
 		}
 
 		release {
+			// Little Dragon build: its own app id, so it installs beside the official app. The phone and
+			// watch apps must share it to pair.
+			applicationIdSuffix = ".custom"
 			isMinifyEnabled = true
 			isShrinkResources = true
 
