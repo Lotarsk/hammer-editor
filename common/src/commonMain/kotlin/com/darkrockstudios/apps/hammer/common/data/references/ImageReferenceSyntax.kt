@@ -30,12 +30,17 @@ object ImageReferenceSyntax {
 	/**
 	 * The layout a project image source carries, see [reference]. A setting it doesn't understand, or a
 	 * value out of range, is left at its default. `wrap` counts only on an aligned image.
+	 *
+	 * Also reads the custom-1054 build's spelling, `float=left|right`, as that side with `wrap=1`, so
+	 * scenes written by it keep their layout. [reference] always writes the current spelling. An
+	 * `align` in the same source wins over `float`.
 	 */
 	fun parseLayout(source: String): ImageLayout {
 		if (parseId(source) == null) return ImageLayout.DEFAULT
 		var widthPercent: Int? = null
 		var align: ImageAlign? = null
 		var wrap = false
+		var legacyFloat: ImageAlign? = null
 		for (setting in source.substringAfter('?', "").split('&')) {
 			val key = setting.substringBefore('=')
 			val value = setting.substringAfter('=', "")
@@ -43,14 +48,17 @@ object ImageReferenceSyntax {
 				WIDTH_KEY -> widthPercent = value.toIntOrNull()?.takeIf { it in 1..100 }
 				ALIGN_KEY -> align = ImageAlign.entries.firstOrNull { it.key.equals(value, ignoreCase = true) }
 				WRAP_KEY -> wrap = value == "1"
+				LEGACY_FLOAT_KEY -> legacyFloat = ImageAlign.entries.firstOrNull { it.key.equals(value, ignoreCase = true) }
 			}
 		}
+		if (align == null && legacyFloat != null) return ImageLayout(widthPercent, legacyFloat, wrap = true)
 		return ImageLayout(widthPercent, align, wrap = wrap && align != null)
 	}
 
 	private const val WIDTH_KEY = "w"
 	private const val ALIGN_KEY = "align"
 	private const val WRAP_KEY = "wrap"
+	private const val LEGACY_FLOAT_KEY = "float"
 
 	/**
 	 * The image id an image source such as `hammer://image/3` names, or null when it names none. Layout

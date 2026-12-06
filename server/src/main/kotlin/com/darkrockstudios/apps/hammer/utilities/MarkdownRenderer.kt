@@ -179,19 +179,26 @@ class MarkdownRenderer {
 		 * to lay out. Settings it doesn't understand, or values out of range, are ignored. The reader's
 		 * stylesheet centres a story image as a block, so an aligned one drops the margin on its side.
 		 * An aligned one with `wrap=1` floats to its side instead, with a margin against the text that
-		 * flows around it; `wrap` on a centred image is ignored.
+		 * flows around it; `wrap` on a centred image is ignored. The custom-1054 build's `float=left|right`
+		 * reads as that side with `wrap=1`, unless the settings also name an `align`.
 		 */
 		private fun imageStyle(settings: String): String? {
 			var width: Int? = null
 			var align: String? = null
 			var wrap = false
+			var legacyFloat: String? = null
 			for (setting in settings.split('&')) {
 				val value = setting.substringAfter('=', "")
 				when (setting.substringBefore('=')) {
 					"w" -> width = value.toIntOrNull()?.takeIf { it in 1..100 }
 					"align" -> align = value.lowercase().takeIf { it == "left" || it == "right" }
 					"wrap" -> wrap = value == "1"
+					"float" -> legacyFloat = value.lowercase().takeIf { it == "left" || it == "right" }
 				}
+			}
+			if (align == null && legacyFloat != null) {
+				align = legacyFloat
+				wrap = true
 			}
 			val style = buildList {
 				// An aligned image takes the editor's default width, as it does in the editor and exports.

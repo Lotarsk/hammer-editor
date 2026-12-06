@@ -243,6 +243,8 @@ class EpubStoryRendererTest {
 		assertTrue("""<img src="images/3.png" alt="cat" style="width:40%;float:left;margin:0.3em 1.5em 0.75em 0"/>""" in left, left)
 		val right = chapter("hammer://image/3?align=right&wrap=1")
 		assertTrue("""<img src="images/3.png" alt="cat" style="width:70%;float:right;margin:0.3em 0 0.75em 1.5em"/>""" in right, right)
+		val legacy = chapter("hammer://image/3?w=40&float=left")
+		assertTrue("""<img src="images/3.png" alt="cat" style="width:40%;float:left;margin:0.3em 1.5em 0.75em 0"/>""" in legacy, legacy)
 		val centred = chapter("hammer://image/3?w=40&wrap=1")
 		assertTrue("""<img src="images/3.png" alt="cat" style="width:40%"/>""" in centred, centred)
 	}

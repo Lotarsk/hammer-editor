@@ -554,6 +554,18 @@ class MarkdownRendererTest {
 	}
 
 	@Test
+	fun `markdownToSafeHtml floats an image in the custom-1054 build's float spelling`() {
+		val left = renderImages("![Map](hammer://image/12?w=50&float=left)")
+		val right = renderImages("![Map](hammer://image/12?float=RIGHT)")
+		val both = renderImages("![Map](hammer://image/12?align=right&float=left)")
+
+		assertTrue(left.contains("width:50%;float:left;margin:0.3em 1.5em 0.75em 0"), left)
+		assertTrue(right.contains("width:70%;float:right"), right)
+		assertTrue(both.contains("margin-right:0"), both)
+		assertFalse(both.contains("float"), both)
+	}
+
+	@Test
 	fun `markdownToSafeHtml does not float a centred image or one without wrap=1`() {
 		val centred = renderImages("![Map](hammer://image/12?w=40&wrap=1)")
 		val other = renderImages("![Map](hammer://image/12?align=left&wrap=yes)")
@@ -593,7 +605,7 @@ class MarkdownRendererTest {
 
 	@Test
 	fun `markdownToSafeHtml ignores image settings it does not understand`() {
-		val result = renderImages("![Map](hammer://image/12?w=500&align=up&float=left&zoom=2)")
+		val result = renderImages("![Map](hammer://image/12?w=500&align=up&float=up&zoom=2)")
 
 		assertTrue(result.contains("""src="hammer://image/12""""), result)
 		assertFalse(result.contains("style"), result)
