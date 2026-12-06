@@ -1,5 +1,6 @@
 import com.darkrockstudios.build.DistributionChannel
 import com.darkrockstudios.build.distributionChannel
+import com.darkrockstudios.build.ldVersion
 import com.darkrockstudios.build.addWindowsConsoleLauncher
 import com.darkrockstudios.build.registerLinuxDistributionTasks
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
@@ -182,6 +183,7 @@ compose.desktop {
 			}
 
 			linux {
+				debPackageVersion = ldVersion(libs.versions.app.get(), libs.versions.ld.get())
 				rpmLicenseType = "MIT"
 				shortcut = true
 
