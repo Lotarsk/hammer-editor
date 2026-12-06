@@ -14,9 +14,9 @@
 		<div class="age-warning__actions">
 			<a href="/" id="age-warning-stop" class="btn btn--ghost">{{msg.age_warning_stop}}</a>
 			<form method="post" action="{{acceptAction}}" id="age-warning-accept" class="age-warning__form">
-				{{#requestedPage}}
-				<input type="hidden" name="page" value="{{requestedPage}}">
-				{{/requestedPage}}
+				{{#requestedPosition}}
+				<input type="hidden" name="{{requestedPositionKey}}" value="{{requestedPosition}}">
+				{{/requestedPosition}}
 				<button type="submit" class="btn btn--accent">{{msg.age_warning_accept}}</button>
 			</form>
 		</div>

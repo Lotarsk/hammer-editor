@@ -62,6 +62,7 @@ import com.darkrockstudios.apps.hammer.database.ServerConfigDao
 import com.darkrockstudios.apps.hammer.database.StoryEntityDao
 import com.darkrockstudios.apps.hammer.database.StoryIdeaDao
 import com.darkrockstudios.apps.hammer.database.StoryKudosDao
+import com.darkrockstudios.apps.hammer.database.StoryContinuousPagesDao
 import com.darkrockstudios.apps.hammer.database.UserActivityDao
 import com.darkrockstudios.apps.hammer.database.UserDataPurgeDao
 import com.darkrockstudios.apps.hammer.database.WhiteListDao
@@ -211,6 +212,7 @@ fun mainModule(
 	single<AccountPortraitDao>()
 	single<StoryMatureWarningDao>()
 	single<StoryPlainPageDao>()
+	single<StoryContinuousPagesDao>()
 	single<MatureWarningGate>()
 	single<AccountRecoveryCodeDao>()
 	single<MfaLoginChallengeDao>()

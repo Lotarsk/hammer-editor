@@ -176,12 +176,12 @@ class PublicStoryShareCookieTest : EndToEndTest() {
 		grantShare("secret")
 		val browser = browser()
 
-		val response = browser.get(url("$storyPath?p=secret&page=2"))
+		val response = browser.get(url("$storyPath?p=secret&chapter=2"))
 
 		assertEquals(HttpStatusCode.Found, response.status)
-		assertEquals("$storyPath?page=2", response.headers[HttpHeaders.Location])
+		assertEquals("$storyPath?chapter=2", response.headers[HttpHeaders.Location])
 		assertNotNull(shareCookieSet(response))
-		val story = browser.get(url("$storyPath?page=2"))
+		val story = browser.get(url("$storyPath?chapter=2"))
 		assertEquals(HttpStatusCode.OK, story.status)
 		assertFalse(story.bodyAsText().isPasswordForm())
 	}

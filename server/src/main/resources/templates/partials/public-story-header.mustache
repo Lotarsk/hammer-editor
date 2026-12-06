@@ -1,0 +1,28 @@
+{{! The published story's attribution, title and reading stats, above the cover, the pages or a
+    chapter. }}
+<!-- Story Header -->
+<div class="story-header{{#isCoverPage}} story-header--cover-page{{/isCoverPage}}">
+	<div class="public-story-attribution">
+		<span class="by-line">{{msg.public_story_by}}</span>
+		<a href="/a/{{authorPenNameUrl}}" class="author-name">{{authorPenName}}</a>
+	</div>
+	<h1 class="story-title">{{projectName}}</h1>
+	{{#hasContent}}
+		<div class="story-stats">
+		<span class="stat-item">
+			<i class="fa-solid fa-book-open"></i>
+			{{formattedWordCount}} {{msg.public_story_words}}
+		</span>
+			<span class="stat-separator">|</span>
+			<span class="stat-item">
+			<i class="fa-regular fa-clock"></i>
+				{{readingTime}}
+		</span>
+		</div>
+	{{/hasContent}}
+	{{#passwordFormUrl}}
+		<p class="public-story-unlock">
+			<a href="{{passwordFormUrl}}">{{msg.public_story_password_different}}</a>
+		</p>
+	{{/passwordFormUrl}}
+</div>

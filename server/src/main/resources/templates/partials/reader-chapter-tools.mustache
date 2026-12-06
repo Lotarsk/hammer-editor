@@ -1,0 +1,22 @@
+{{! The chapter reader's tools: the contents dialog, and on a chapter the reading prefs. Shared by
+    the author's reader and the published story page. }}
+<div class="reader-tools" role="toolbar" aria-label="{{msg.story_read_tools_label}}">
+	<button type="button" class="reader-tool" data-reader-action="contents" aria-haspopup="dialog"
+			aria-controls="reader-toc" aria-label="{{msg.story_read_contents}}">
+		<i class="fas fa-list-ul" aria-hidden="true"></i>
+		<span class="reader-tool__text">{{msg.story_read_contents}}</span>
+	</button>
+	{{^isCover}}
+	{{> reader-text-size}}
+	<button type="button" class="reader-tool" data-reader-action="headings" aria-pressed="false"
+			aria-label="{{msg.story_read_scene_headings}}" title="{{msg.story_read_scene_headings}}">&sect;</button>
+	<button type="button" class="reader-tool" data-reader-action="width"
+			title="{{msg.story_read_width}}" aria-label="{{msg.story_read_width}}"
+			data-width-narrow="{{msg.story_read_width_narrow}}"
+			data-width-medium="{{msg.story_read_width_medium}}"
+			data-width-wide="{{msg.story_read_width_wide}}">
+		<i class="fas fa-arrows-left-right" aria-hidden="true"></i>
+		<span class="reader-tool__text" data-reader-width-label>{{msg.story_read_width_medium}}</span>
+	</button>
+	{{/isCover}}
+</div>

@@ -24,6 +24,9 @@ import com.darkrockstudios.apps.hammer.project.access.ProjectAccessRepository
 import com.darkrockstudios.apps.hammer.project.access.PublicProjectResult
 import com.darkrockstudios.apps.hammer.projects.ProjectsRepository
 import com.darkrockstudios.apps.hammer.story.StoryPlainPageRepository
+import com.darkrockstudios.apps.hammer.database.StoryContinuousPagesDao
+import com.darkrockstudios.apps.hammer.story.PaginatedStoryExportResult
+import com.darkrockstudios.apps.hammer.story.SharedChapterRender
 import com.darkrockstudios.apps.hammer.story.StoryImageLinks
 import com.darkrockstudios.apps.hammer.story.StoryImageService
 import com.darkrockstudios.apps.hammer.story.StoryImageSigner
@@ -32,6 +35,7 @@ import com.darkrockstudios.apps.hammer.story.StoryResult
 import io.ktor.htmx.HxResponseHeaders
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.http.encodeURLPathPart
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.htmx.hx
@@ -63,6 +67,7 @@ fun Route.publicStoryPage(
 	matureWarningGate: MatureWarningGate,
 	clock: Clock,
 	storyPlainPageRepository: StoryPlainPageRepository,
+	storyContinuousPagesDao: StoryContinuousPagesDao,
 ) {
 	route("/a/{penName}/{projectName}") {
 		get {
@@ -70,7 +75,9 @@ fun Route.publicStoryPage(
 			// carry the share password (?p=): it unlocks once, then the reader goes to the clean URL.
 			val password = call.request.queryParameters["p"]?.takeIf { it.isNotBlank() }
 			val pageParam = call.request.queryParameters["page"]
-			val page = pageParam?.toIntOrNull() ?: 1
+			val chapterParam = call.request.queryParameters["chapter"]
+			// Where the reader asked to be, carried through the age warning and the password form.
+			val requested = requestedPosition(call.request.queryParameters)
 
 			val lookup = call.lookUpStory(
 				accountsRepository,
@@ -102,7 +109,7 @@ fun Route.publicStoryPage(
 			) {
 				call.respondAgeWarning(
 					lookup = lookup,
-					page = requestedPage(pageParam),
+					page = requested,
 					indexable = result is PublicProjectResult.Success && result.isPublic && account.community_member,
 					plainPage = plainPage,
 				)
@@ -120,7 +127,7 @@ fun Route.publicStoryPage(
 						penNameForUrl,
 						projectNameForUrl,
 						error = password != null,
-						page = requestedPage(pageParam),
+						page = requested,
 						plainPage = plainPage,
 					)
 				}
@@ -133,7 +140,7 @@ fun Route.publicStoryPage(
 						resolved.accessId?.let { accessId ->
 							call.rememberUnlockedShare(accessId, password, resolved.accessExpiresAt, clock.now())
 						}
-						call.respondRedirect(storyLocation(penNameForUrl, projectNameForUrl, requestedPage(pageParam)))
+						call.respondRedirect(storyLocation(penNameForUrl, projectNameForUrl, requested))
 						return@get
 					}
 
@@ -153,19 +160,59 @@ fun Route.publicStoryPage(
 					val projectDef = ProjectDefinition(name = projectName, uuid = resolved.projectUuid)
 					val storyUrl = "/a/$penNameForUrl/$projectNameForUrl"
 
+					// Little Dragon build: the published page reads one chapter per page (?chapter=N), like
+					// the author's reader, unless the author chose continuous pages (?page=N).
+					val projectRowId = projectsRepository.findProjectRowId(resolved.userId, resolved.projectUuid)
+					val continuous = projectRowId?.let { storyContinuousPagesDao.isContinuous(it) } == true
+
+					// A chapter link into a story laid out as pages starts it from the top: the chapter
+					// can't be mapped without rendering it, and the pages are the author's choice.
+					if (continuous && chapterParam != null && pageParam == null) {
+						call.respondRedirect("$storyUrl?page=1")
+						return@get
+					}
+
+					// Resolved once and reused by the render below.
+					// A scene-limited share prepares only its scene subset; if every selected scene
+					// is gone this returns null and the link 404s like a nonexistent share.
+					val prepared = storyRendererService.prepareExport(
+						resolved.owner,
+						resolved.projectUuid,
+						resolved.sceneIds,
+					)
+
+					// An old `?page=N` link into a story read by chapter lands on the chapter where that
+					// page began.
+					if (!continuous && pageParam != null && chapterParam == null && prepared != null) {
+						val chapter = when (
+							val mapped = storyRendererService.chapterForPage(prepared, pageParam.toIntOrNull() ?: 1)
+						) {
+							is StoryResult.Success -> mapped.value
+							else -> 1
+						}
+						call.respondRedirect("$storyUrl?chapter=$chapter")
+						return@get
+					}
+
+					val positionParam = if (continuous) pageParam else chapterParam
+					val position = positionParam?.toIntOrNull() ?: 1
+					val positionKey = if (continuous) "page" else "chapter"
+
 					suspend fun signedImageUrl(imageId: Int): String {
 						val signature = storyImageSigner.sign(resolved.projectUuid, imageId)
 						return "$storyUrl/image/$imageId?s=$signature"
 					}
 
-					// A story with a cover opens on it, as its own first page; the prose starts at ?page=1.
+					// A story with a cover opens on it, as its own first page; the prose starts at
+					// ?chapter=1 (or ?page=1).
 					val coverImageUrl = storyCoverImageId(
 						serverProjectDataRepository,
 						storyImageService,
 						resolved.owner,
 						projectDef,
 					)?.let { signedImageUrl(it) }
-					val isCoverPage = pageParam == null && coverImageUrl != null
+					val isCoverPage = positionParam == null && coverImageUrl != null
+					val isChapterPage = !continuous && !isCoverPage
 					val coverPageUrl = storyUrl
 
 					// The page shell — everything not derived from the story render. Built first so
@@ -178,7 +225,7 @@ fun Route.publicStoryPage(
 							// password (?p) is never included — it's a secret and those pages are noindex.
 							"canonicalUrl" to (call.canonicalUrl() + when {
 								isCoverPage -> ""
-								page > 1 || coverImageUrl != null -> "?page=$page"
+								position > 1 || coverImageUrl != null -> "?$positionKey=$position"
 								else -> ""
 							}),
 							"ogType" to "article",
@@ -210,6 +257,12 @@ fun Route.publicStoryPage(
 					} else {
 						model["page_head_scripts"] = READER_HEAD_SCRIPTS
 						model["page_pre_script"] = "/assets/js/story-reader-logic.js"
+						// A chapter also loads the author's reader wiring (story-read.js) for its contents
+						// dialog and arrow-key chapter turns; the beacon (story-reader.js) stays the page script.
+						if (isChapterPage) {
+							model["page_pre_scripts"] = listOf("/assets/js/story-read.js")
+							model["isChapterPage"] = true
+						}
 					}
 
 					// In the shell, so the validator changes when the cover is set or cleared, and when
@@ -219,18 +272,9 @@ fun Route.publicStoryPage(
 						if (isCoverPage) {
 							model["isCoverPage"] = true
 							model["coverImageUrl"] = coverImageUrl
-							model["startReadingUrl"] = "$storyUrl?page=1"
+							model["startReadingUrl"] = "$storyUrl?$positionKey=1"
 						}
 					}
-
-					// Resolved once and reused by the render below.
-					// A scene-limited share prepares only its scene subset; if every selected scene
-					// is gone this returns null and the link 404s like a nonexistent share.
-					val prepared = storyRendererService.prepareExport(
-						resolved.owner,
-						resolved.projectUuid,
-						resolved.sceneIds,
-					)
 
 					// Stands in for the rest of project data (notably the declared story language
 					// rendered below), so it need not be read before deciding on a 304.
@@ -240,12 +284,14 @@ fun Route.publicStoryPage(
 					// `indexable` is an explicit input: it gates the JSON-LD block but never reaches
 					// the shell model. The signing key generation is too, so rotating the key
 					// reissues the page's signed image links before the old generation is retired.
-					// So is the share, as two shares of one story can show different scenes.
+					// So is the share, as two shares of one story can show different scenes. The layout
+					// and position are too: page 2 and chapter 2 are different pages.
 					val etag = prepared?.let {
 						pageETag(
 							model,
 							it.version,
-							page,
+							positionKey,
+							position,
 							resolved.accessId,
 							indexable,
 							projectDataHash,
@@ -264,23 +310,34 @@ fun Route.publicStoryPage(
 					// actually dwelt on the page for a few seconds (see story-reader.js). That
 					// beacon is what best-effort filters out drive-by clicks.
 
-					val exportResult = if (prepared == null) {
-						StoryResult.ProjectNotFound
-					} else {
-						storyRendererService.renderStoryAsHtmlPaginated(
-							prepared = prepared,
-							page = page,
-							// Only a publicly-reachable story may be written to disk; a private
-							// share's prose is encrypted at rest and must stay that way.
-							cacheable = resolved.isPublic,
-						)
+					val exportResult: StoryResult<PublicStoryRender> = when {
+						prepared == null -> StoryResult.ProjectNotFound
+						continuous -> when (
+							val paged = storyRendererService.renderStoryAsHtmlPaginated(
+								prepared = prepared,
+								page = position,
+								// Only a publicly-reachable story may be written to disk; a private
+								// share's prose is encrypted at rest and must stay that way.
+								cacheable = resolved.isPublic,
+							)
+						) {
+							is StoryResult.Success -> StoryResult.Success(PublicStoryRender.Pages(paged.value))
+							is StoryResult.ProjectNotFound -> paged
+							is StoryResult.Error -> paged
+						}
+
+						// The cover is rendered as chapter one, only for its totals.
+						else -> when (val chapter = storyRendererService.renderChapter(prepared, position)) {
+							is StoryResult.Success -> StoryResult.Success(PublicStoryRender.Chapter(chapter.value))
+							is StoryResult.ProjectNotFound -> chapter
+							is StoryResult.Error -> chapter
+						}
 					}
 
 					when (exportResult) {
 						is StoryResult.Success -> {
 							// The stats are the viewer's UI, so they take the viewer's locale, not the story's.
 							val viewerLocale = call.getLocale()
-							val data = exportResult.value
 
 							// The story's declared language, when set, becomes the page's content
 							// language: <html lang> via the `locale` model key and the JSON-LD
@@ -296,45 +353,86 @@ fun Route.publicStoryPage(
 								model["storyLanguage"] = storyLanguage
 							}
 
-							model.putAll(
-								mapOf(
-									"storyHtml" to StoryImageLinks.resolve(data.pageHtml, ::signedImageUrl),
-									"hasContent" to data.hasContent,
-									"sceneCount" to data.sceneCount,
-									"totalWordCount" to data.totalWordCount,
-									"formattedWordCount" to formatCount(viewerLocale, data.totalWordCount),
-									"readingTime" to readingTime(viewerLocale, data.estimatedReadingTimeMinutes),
-									"currentPage" to data.currentPage,
-									"totalPages" to data.totalPages,
-									// The page nav also carries the way back to a cover; the count needs real pages.
-									"hasPagination" to (data.totalPages > 1 || coverImageUrl != null),
-									"hasPageCount" to (data.totalPages > 1),
-									"hasNextPage" to data.hasNextPage,
-									"hasPrevPage" to (data.hasPrevPage || coverImageUrl != null),
-									"prevIsCover" to (!data.hasPrevPage && coverImageUrl != null),
-									"nextPageUrl" to "$storyUrl?page=${data.nextPage}",
-									"prevPageUrl" to if (data.hasPrevPage) {
-										"$storyUrl?page=${data.prevPage}"
-									} else {
-										coverPageUrl
-									},
-								)
-							)
+							val totalWordCount: Int
+							val readingMinutes: Int
+							var complete = true
+							when (val value = exportResult.value) {
+								is PublicStoryRender.Pages -> {
+									val data = value.data
+									totalWordCount = data.totalWordCount
+									readingMinutes = data.estimatedReadingTimeMinutes
+									model.putAll(
+										mapOf(
+											"storyHtml" to StoryImageLinks.resolve(data.pageHtml, ::signedImageUrl),
+											"hasContent" to data.hasContent,
+											"sceneCount" to data.sceneCount,
+											"currentPage" to data.currentPage,
+											"totalPages" to data.totalPages,
+											// The page nav also carries the way back to a cover; the count needs real pages.
+											"hasPagination" to (data.totalPages > 1 || coverImageUrl != null),
+											"hasPageCount" to (data.totalPages > 1),
+											"hasNextPage" to data.hasNextPage,
+											"hasPrevPage" to (data.hasPrevPage || coverImageUrl != null),
+											"prevIsCover" to (!data.hasPrevPage && coverImageUrl != null),
+											"nextPageUrl" to "$storyUrl?page=${data.nextPage}",
+											"prevPageUrl" to if (data.hasPrevPage) {
+												"$storyUrl?page=${data.prevPage}"
+											} else {
+												coverPageUrl
+											},
+										)
+									)
+								}
+
+								is PublicStoryRender.Chapter -> {
+									val shared = value.data
+									totalWordCount = shared.totalWordCount
+									readingMinutes = shared.readingTimeMinutes
+									model["hasContent"] = shared.sceneCount > 0
+									model["sceneCount"] = shared.sceneCount
+									if (isChapterPage) {
+										call.addReaderModel(
+											model = model,
+											render = shared.render,
+											links = ReaderLinks(
+												chapterUrl = { "$storyUrl?chapter=$it" },
+												coverUrl = coverPageUrl,
+												resolveImages = { html -> StoryImageLinks.resolve(html, ::signedImageUrl) },
+											),
+											coverImageUrl = coverImageUrl,
+											showCover = false,
+											titleSuffix = "$projectName · ${resolved.penName} — Hammer",
+										)
+										// The reader's chapter, coerced into range, is the page's own address.
+										shared.render.chapter?.let { chapter ->
+											if (chapter.number > 1 || coverImageUrl != null) {
+												model["canonicalUrl"] = call.canonicalUrl() + "?chapter=${chapter.number}"
+											}
+										}
+										complete = shared.render.complete
+									}
+								}
+							}
+							model["totalWordCount"] = totalWordCount
+							model["formattedWordCount"] = formatCount(viewerLocale, totalWordCount)
+							model["readingTime"] = readingTime(viewerLocale, readingMinutes)
+
 							metaDescription(
-								call.msg("public_story_meta_description", data.projectName, resolved.penName),
+								call.msg("public_story_meta_description", projectName, resolved.penName),
 								markdown = false,
 							)?.let { model["metaDescription"] = it }
 							if (indexable) {
 								model["jsonLd"] = storyArticleJsonLd(
-									title = data.projectName,
+									title = projectName,
 									url = call.canonicalUrl(storyUrl),
 									authorName = resolved.penName,
 									authorUrl = call.canonicalUrl("/a/${ProjectName.penNameForUrl(resolved.penName)}"),
-									wordCount = data.totalWordCount.toLong(),
+									wordCount = totalWordCount.toLong(),
 									inLanguage = storyLanguage,
 								)
 							}
-							etag?.let { call.applyRevalidationHeaders(it) }
+							// A chapter missing a scene that failed to load must not be pinned in the browser.
+							if (complete) etag?.let { call.applyRevalidationHeaders(it) }
 							call.respond(MustacheContent("publicstory.mustache", model))
 						}
 
@@ -395,7 +493,7 @@ fun Route.publicStoryPage(
 				call.respond(HttpStatusCode.Forbidden)
 				return@post
 			}
-			val page = requestedPage(call.receiveParameters()["page"])
+			val page = requestedPosition(call.receiveParameters())
 			val lookup = call.lookUpStory(
 				accountsRepository,
 				projectsRepository,
@@ -420,7 +518,7 @@ fun Route.publicStoryPage(
 		hx.post {
 			val formParams = call.receiveParameters()
 			val password = formParams["password"]?.takeIf { it.isNotBlank() }
-			val page = requestedPage(formParams["page"])
+			val page = requestedPosition(formParams)
 
 			val lookup = call.lookUpStory(accountsRepository, projectsRepository, projectAccessRepository, password)
 			when (val resolved = lookup?.result) {
@@ -488,23 +586,37 @@ fun Route.publicStoryPage(
 private const val UNLOCK_PARAM = "unlock"
 
 /**
- * A story's address for a Location or HX-Redirect header, at [page] if one was asked for. Path
+ * A story's address for a Location or HX-Redirect header, at [position] if one was asked for. Path
  * parameters arrive decoded, so they are encoded again: a raw non-ASCII letter in a header goes out
  * as a Latin-1 byte ("ë" as 0xEB), and the browser follows /a/Zo%EB/... instead of
  * /a/Zo%C3%AB/..., which is a 404.
  */
-private fun storyLocation(penName: String, projectName: String, page: Int?): String =
-	"/a/${penName.encodeURLPathPart()}/${projectName.encodeURLPathPart()}" + (page?.let { "?page=$it" } ?: "")
+private fun storyLocation(penName: String, projectName: String, position: StoryPosition?): String =
+	"/a/${penName.encodeURLPathPart()}/${projectName.encodeURLPathPart()}" + (position?.query ?: "")
 
-/** A requested page number, if it is one: a positive whole number. */
-private fun requestedPage(value: String?): Int? = value?.toIntOrNull()?.takeIf { it > 0 }
+/** What the public page rendered: size-based pages or one chapter (Little Dragon build). */
+private sealed interface PublicStoryRender {
+	class Pages(val data: PaginatedStoryExportResult) : PublicStoryRender
+	class Chapter(val data: SharedChapterRender) : PublicStoryRender
+}
+
+/** Where in a story the reader asked to be: `?chapter=N` or `?page=N`. */
+private data class StoryPosition(val key: String, val value: Int) {
+	val query: String get() = "?$key=$value"
+}
+
+/** The chapter or page [params] ask for, if either is a positive whole number; a chapter first. */
+private fun requestedPosition(params: Parameters): StoryPosition? =
+	listOf("chapter", "page").firstNotNullOfOrNull { key ->
+		params[key]?.toIntOrNull()?.takeIf { it > 0 }?.let { StoryPosition(key, it) }
+	}
 
 /** The password form for a private share, keeping the page the reader asked for. */
 private suspend fun ApplicationCall.respondPasswordForm(
 	penName: String,
 	projectName: String,
 	error: Boolean,
-	page: Int?,
+	page: StoryPosition?,
 	plainPage: Boolean = false,
 ) {
 	// Password-protected stories are private shares — never index them.
@@ -518,7 +630,10 @@ private suspend fun ApplicationCall.respondPasswordForm(
 			"error" to error,
 		)
 	)
-	page?.let { model["requestedPage"] = it }
+	page?.let {
+		model["requestedPositionKey"] = it.key
+		model["requestedPosition"] = it.value
+	}
 	if (plainPage) model["plainPage"] = true
 	respond(MustacheContent("password-form.mustache", model))
 }
@@ -530,7 +645,7 @@ private suspend fun ApplicationCall.respondPasswordForm(
  */
 private suspend fun ApplicationCall.respondAgeWarning(
 	lookup: StoryLookup,
-	page: Int?,
+	page: StoryPosition?,
 	indexable: Boolean,
 	plainPage: Boolean = false,
 ) {
@@ -551,7 +666,10 @@ private suspend fun ApplicationCall.respondAgeWarning(
 			"acceptAction" to "/a/${lookup.penNameSegment.encodeURLPathPart()}/${lookup.projectSegment.encodeURLPathPart()}/age-ok",
 		)
 	)
-	page?.let { model["requestedPage"] = it }
+	page?.let {
+		model["requestedPositionKey"] = it.key
+		model["requestedPosition"] = it.value
+	}
 	if (plainPage) model["plainPage"] = true
 	respond(MustacheContent("story-age-warning.mustache", model))
 }

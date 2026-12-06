@@ -1,37 +1,48 @@
 {{> header}}
 
 <main class="story-page public-story-page">
+	{{#isChapterPage}}
+	{{! One chapter per page, laid out like the author's reader. }}
+	<div class="reader" id="reader" data-reader-root data-chapter="{{chapterNumber}}" data-headings="off" data-width="medium">
+		{{> partials/public-story-header}}
+
+		{{#hasChapter}}
+			<div class="reader-bar">
+				<span class="reader-bar__position">{{position}}</span>
+				{{> partials/reader-chapter-tools}}
+			</div>
+			{{> partials/reader-prefs}}
+			{{> partials/reader-chapter}}
+			{{#kudosFragmentUrl}}
+				{{^hasNext}}
+					<div class="story-kudos-slot" hx-get="{{kudosFragmentUrl}}" hx-trigger="intersect once" hx-swap="outerHTML"></div>
+				{{/hasNext}}
+			{{/kudosFragmentUrl}}
+		{{/hasChapter}}
+		{{^hasChapter}}
+			<article class="story-content">
+				<div class="story-empty">
+					<p>{{msg.story_no_scenes}}</p>
+				</div>
+			</article>
+		{{/hasChapter}}
+
+		<div class="public-story-footer">
+			<p class="powered-by">{{msg.public_story_powered_by}} <a href="/">Hammer</a></p>
+		</div>
+	</div>
+	{{#hasChapter}}
+		{{> partials/reader-toc}}
+	{{/hasChapter}}
+	{{/isChapterPage}}
+
+	{{^isChapterPage}}
 	<div class="story-container" data-reader-root>
 		{{#isCoverPage}}
 			{{> partials/reader-cover}}
 		{{/isCoverPage}}
 
-		<!-- Story Header -->
-		<div class="story-header{{#isCoverPage}} story-header--cover-page{{/isCoverPage}}">
-			<div class="public-story-attribution">
-				<span class="by-line">{{msg.public_story_by}}</span>
-				<a href="/a/{{authorPenNameUrl}}" class="author-name">{{authorPenName}}</a>
-			</div>
-			<h1 class="story-title">{{projectName}}</h1>
-			{{#hasContent}}
-				<div class="story-stats">
-				<span class="stat-item">
-					<i class="fa-solid fa-book-open"></i>
-					{{formattedWordCount}} {{msg.public_story_words}}
-				</span>
-					<span class="stat-separator">|</span>
-					<span class="stat-item">
-					<i class="fa-regular fa-clock"></i>
-						{{readingTime}}
-				</span>
-				</div>
-			{{/hasContent}}
-			{{#passwordFormUrl}}
-				<p class="public-story-unlock">
-					<a href="{{passwordFormUrl}}">{{msg.public_story_password_different}}</a>
-				</p>
-			{{/passwordFormUrl}}
-		</div>
+		{{> partials/public-story-header}}
 
 		{{#isCoverPage}}
 			{{#hasContent}}
@@ -81,6 +92,7 @@
 			<p class="powered-by">{{msg.public_story_powered_by}} <a href="/">Hammer</a></p>
 		</div>
 	</div>
+	{{/isChapterPage}}
 </main>
 
 {{> footer}}
