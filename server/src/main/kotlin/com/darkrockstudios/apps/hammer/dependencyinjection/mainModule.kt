@@ -95,6 +95,7 @@ import com.darkrockstudios.apps.hammer.monitoring.MetricsRepository
 import com.darkrockstudios.apps.hammer.monitoring.MonitoringMaintenanceJob
 import com.darkrockstudios.apps.hammer.monitoring.MonitoringState
 import com.darkrockstudios.apps.hammer.monitoring.SecurityRepository
+import com.darkrockstudios.apps.hammer.monitoring.DatabaseReaderSaltStore
 import com.darkrockstudios.apps.hammer.monitoring.StoryReaderCollector
 import com.darkrockstudios.apps.hammer.monitoring.ReviewStatsRepository
 import com.darkrockstudios.apps.hammer.monitoring.StoryReaderRepository
@@ -271,6 +272,7 @@ fun mainModule(
 		StoryReaderCollector(
 			clock = get(),
 			readerKey = runBlocking { get<ServerSecretManager>().getServerSecretBytes() },
+			saltStore = DatabaseReaderSaltStore(get()),
 		)
 	}
 	single<StoryReaderRepository>()

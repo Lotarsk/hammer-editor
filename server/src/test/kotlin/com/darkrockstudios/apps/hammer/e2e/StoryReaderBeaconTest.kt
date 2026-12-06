@@ -78,6 +78,23 @@ class StoryReaderBeaconTest : EndToEndTest() {
 	}
 
 	@Test
+	fun `a server restart the same day does not count the reader again`(): Unit = runBlocking {
+		doStartServer()
+		seedAuthorAndProject()
+		grantAccess(password = null)
+
+		client().post(beaconPath())
+		val before = recordedReads().single()
+
+		restartServer()
+		client().post(beaconPath())
+		val after = recordedReads().single()
+
+		assertEquals(before.visitorHash, after.visitorHash)
+		assertEquals(before.dayBucket, after.dayBucket)
+	}
+
+	@Test
 	fun `a beacon for a story with no public access records nothing`(): Unit = runBlocking {
 		doStartServer()
 		seedAuthorAndProject() // project exists but was never published or shared

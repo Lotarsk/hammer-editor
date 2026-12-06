@@ -72,7 +72,23 @@ open class PublishedStoryReaderDao(
 	open suspend fun deleteReadersBefore(cutoff: Instant): Unit = withContext(ioDispatcher) {
 		queries.deleteReadersBefore(cutoff)
 	}
+
+	/** The stored visitor-hash salt, or null before the first one is kept. */
+	open suspend fun currentSalt(): DailySalt? = withContext(ioDispatcher) {
+		queries.currentSalt().executeAsOneOrNull()?.let { DailySalt(epochDay = it.epoch_day, salt = it.salt) }
+	}
+
+	/** Keeps [salt] unless a salt for a later day is already stored. */
+	open suspend fun storeSalt(salt: DailySalt): Unit = withContext(ioDispatcher) {
+		queries.storeSalt(epochDay = salt.epochDay, salt = salt.salt)
+	}
 }
+
+/** The visitor-hash salt for one UTC day, counted in days since the epoch. */
+data class DailySalt(
+	val epochDay: Long,
+	val salt: String,
+)
 
 /** Unique readers on a single UTC day, for the trend graph. */
 data class ReaderDay(

@@ -43,6 +43,30 @@ CREATE TABLE published_story_signed_reader (
     PRIMARY KEY (project_id, reader_hash)
 );
 
+-- Today's visitor-hash salt: one row, overwritten at each UTC day's rotation. Kept so that a
+-- server restart during the day goes on hashing visitors the same way instead of counting every
+-- reader of the day again. Only the current day's salt is ever held; once it is replaced,
+-- yesterday's hashes can no longer be recomputed. (Little Dragon build.)
+CREATE TABLE published_story_reader_salt (
+    id SMALLINT NOT NULL PRIMARY KEY DEFAULT 1,
+    epoch_day BIGINT NOT NULL,
+    salt TEXT NOT NULL,
+    CONSTRAINT published_story_reader_salt_single CHECK (id = 1)
+);
+
+currentSalt:
+SELECT epoch_day, salt FROM published_story_reader_salt WHERE id = 1;
+
+-- Only a later day's salt replaces the stored one, so two rotations racing keep one salt.
+-- (A CASE rather than ON CONFLICT ... WHERE, which SQLDelight's dialect can't parse.)
+storeSalt:
+INSERT INTO published_story_reader_salt(id, epoch_day, salt)
+VALUES (1, :epochDay, :salt)
+ON CONFLICT (id) DO UPDATE SET
+    salt = CASE WHEN excluded.epoch_day > published_story_reader_salt.epoch_day
+        THEN excluded.salt ELSE published_story_reader_salt.salt END,
+    epoch_day = GREATEST(excluded.epoch_day, published_story_reader_salt.epoch_day);
+
 -- Affects one row the first time this reader is seen on this story, none after.
 recordSignedReader:
 INSERT INTO published_story_signed_reader(project_id, reader_hash)
