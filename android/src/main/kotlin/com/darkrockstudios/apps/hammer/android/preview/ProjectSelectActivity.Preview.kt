@@ -53,7 +53,7 @@ val projectListComponent = object : ProjectsList {
 	override fun cancelImportDialog() {}
 	override suspend fun confirmImportDialog() {}
 	override fun deleteProject(projectDef: ProjectDef, alsoDeleteOnServer: Boolean) {}
-	override fun leaveProject(projectDef: ProjectDef) {}
+	override fun leaveProject(projectDef: ProjectDef, reason: String) {}
 	override fun renameProject(projectDef: ProjectDef, newName: String) {}
 	override fun setProjectSync(projectDef: ProjectDef, enabled: Boolean) {}
 	override fun confirmProjectSyncOff(projectDef: ProjectDef) {}
@@ -63,6 +63,7 @@ val projectListComponent = object : ProjectsList {
 	override fun hideProjectsSync() {}
 	override fun cancelProjectsSync() {}
 	override fun resolveIdeaConflict(resolution: StoryIdea?) {}
+	override fun answerInvitation(answer: com.darkrockstudios.apps.hammer.common.data.sync.accountsync.InvitationAnswer?) {}
 	override suspend fun loadProjectMetadata(projectDef: ProjectDef): ProjectMetadata? = null
 	override fun onProjectNameUpdate(newProjectName: String) {}
 	override fun showProjectRename(projectDef: ProjectDef) {}

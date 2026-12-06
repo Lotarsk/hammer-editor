@@ -1,6 +1,7 @@
 package com.darkrockstudios.apps.hammer.database
 
 import com.darkrockstudios.apps.hammer.GetMembers
+import com.darkrockstudios.apps.hammer.GetMembersWithPolicy
 import com.darkrockstudios.apps.hammer.Project
 import com.darkrockstudios.apps.hammer.utilities.injectIoDispatcher
 import kotlinx.coroutines.withContext
@@ -29,5 +30,28 @@ class ProjectMemberDao(database: Database) : KoinComponent {
 
 	suspend fun getMemberProjects(userId: Long): List<Project> = withContext(ioDispatcher) {
 		queries.getMemberProjects(userId).executeAsList()
+	}
+
+	suspend fun countMembers(projectRowId: Long): Long = withContext(ioDispatcher) {
+		queries.countMembers(projectRowId).executeAsOne()
+	}
+
+	/** Little Dragon build: members with their email and copy policy. */
+	suspend fun getMembersWithPolicy(projectRowId: Long): List<GetMembersWithPolicy> = withContext(ioDispatcher) {
+		queries.getMembersWithPolicy(projectRowId).executeAsList()
+	}
+
+	/** Little Dragon build: the member's copy policy, or null when [userId] is not a member. */
+	suspend fun getCopyPolicy(projectRowId: Long, userId: Long): String? = withContext(ioDispatcher) {
+		queries.getMemberPolicy(projectRowId, userId).executeAsOneOrNull()
+	}
+
+	suspend fun setCopyPolicy(projectRowId: Long, userId: Long, copyPolicy: String) = withContext(ioDispatcher) {
+		queries.setMemberPolicy(copyPolicy = copyPolicy, projectId = projectRowId, userId = userId)
+	}
+
+	/** Little Dragon build: the copy policy of each of [userId]'s memberships, by project uuid. */
+	suspend fun getPoliciesForUser(userId: Long): Map<String, String> = withContext(ioDispatcher) {
+		queries.getPoliciesForUser(userId).executeAsList().associate { it.uuid to it.copy_policy }
 	}
 }

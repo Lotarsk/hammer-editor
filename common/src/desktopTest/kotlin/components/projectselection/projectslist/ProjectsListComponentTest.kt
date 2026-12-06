@@ -1,5 +1,8 @@
 package components.projectselection.projectslist
 
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
+import com.darkrockstudios.apps.hammer.base.http.ApiInvitation
+import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.InvitationAnswer
 import com.arkivanov.essenty.statekeeper.SerializableContainer
 import com.darkrockstudios.apps.hammer.base.ProjectId
 import com.darkrockstudios.apps.hammer.group_error_in_use
@@ -184,6 +187,7 @@ class ProjectsListComponentTest : ComponentTest() {
 		every { globalSettingsStore.globalSettingsUpdates } returns settingsUpdates
 		every { globalSettingsStore.serverSettingsUpdates } returns serverSettingsUpdates
 		every { synchronizer.isServerSynchronized() } returns false
+		coEvery { synchronizer.completeLeaves(any(), any()) } returns emptySet()
 		// loadProjectList runs after most mutations; default to no projects (parallelMap no-ops on empty).
 		every { projectsRepository.getProjectTree(any()) } returns ProjectTree.EMPTY
 		every { projectsRepository.getProjects(any()) } returns emptyList()
@@ -488,26 +492,71 @@ class ProjectsListComponentTest : ComponentTest() {
 			coVerify { synchronizer.deleteProject(projectDefA) }
 		}
 
+	// Little Dragon build: leaving takes a reason and is queued, sync staying on, then the sync starts so the
+	// book's last changes go up before it is left; no delete is sent.
 	@Test
-	fun `Deleting a shared project opens the leave dialog, and leaving turns sync off and sends a leave`() =
+	fun `Deleting a shared project opens the leave dialog, and leaving queues the leave and syncs`() =
 		runTest(mainTestDispatcher) {
 			every { projectsRepository.getOwner(projectDefA) } returns ProjectOwner(7L, "Alice")
-			every { projectsRepository.setSyncEnabled(projectDefA, false) } returns true
+			every { projectsRepository.getCopyPolicy(projectDefA) } returns ApiCopyPolicy.DELETE
 			val comp = newComponent()
 
 			comp.showProjectDelete(projectDefA)
 			advanceUntilIdle()
 			val leave = assertIs<ProjectsList.ModalDestination.ProjectLeave>(comp.modalRouterState.value.child?.instance)
 			assertEquals("Alice", leave.ownerName)
+			assertEquals(ApiCopyPolicy.DELETE, leave.copyPolicy)
 
 			comp.deleteProject(projectDefA)
-			comp.leaveProject(projectDefA)
+			comp.leaveProject(projectDefA, " Done ")
 			advanceUntilIdle()
 
-			verify { projectsRepository.setSyncEnabled(projectDefA, false) }
-			coVerify { synchronizer.deleteProject(projectDefA) }
+			coVerify { synchronizer.queueLeave(projectDefA, "Done") }
+			verify(exactly = 0) { projectsRepository.setSyncEnabled(projectDefA, false) }
+			coVerify(exactly = 0) { synchronizer.deleteProject(any()) }
 			verify(exactly = 0) { projectsRepository.deleteProject(any()) }
+			coVerify { synchronizer.syncProjects(any(), any(), any(), any(), any()) }
 		}
+
+	@Test
+	fun `Leaving without a reason does nothing (Little Dragon build)`() = runTest(mainTestDispatcher) {
+		every { projectsRepository.getOwner(projectDefA) } returns ProjectOwner(7L, "Alice")
+		val comp = newComponent()
+
+		comp.leaveProject(projectDefA, "  ")
+		advanceUntilIdle()
+
+		coVerify(exactly = 0) { synchronizer.queueLeave(any(), any()) }
+		coVerify(exactly = 0) { synchronizer.syncProjects(any(), any(), any(), any(), any()) }
+	}
+
+	@Test
+	fun `An invitation waits in the sync dialog for the answer (Little Dragon build)`() = runTest(mainTestDispatcher) {
+		val invitation = ApiInvitation(
+			inviteId = 3L,
+			projectId = ProjectId.randomUUID(),
+			projectName = "Their Book",
+			ownerId = 7L,
+			ownerName = "Alice",
+		)
+		var answered: InvitationAnswer? = null
+		coEvery { synchronizer.syncProjects(any(), any(), any(), any(), any()) } coAnswers {
+			val ask = arg<suspend (ApiInvitation) -> InvitationAnswer?>(4)
+			answered = ask(invitation)
+			true
+		}
+		val comp = newComponent()
+
+		comp.syncProjects {}
+		advanceUntilIdle()
+		assertEquals(invitation, comp.state.value.syncState.invitation)
+
+		comp.answerInvitation(InvitationAnswer.Accept)
+		advanceUntilIdle()
+
+		assertEquals(InvitationAnswer.Accept, answered)
+		assertNull(comp.state.value.syncState.invitation)
+	}
 
 	@Test
 	fun `A parked shared project is deleted, not left`() = runTest(mainTestDispatcher) {
@@ -719,7 +768,7 @@ class ProjectsListComponentTest : ComponentTest() {
 		runTest(mainTestDispatcher) {
 			every { synchronizer.isServerSynchronized() } returns true
 			var syncCalls = 0
-			coEvery { synchronizer.syncProjects(any(), any(), any(), any()) } coAnswers {
+			coEvery { synchronizer.syncProjects(any(), any(), any(), any(), any()) } coAnswers {
 				syncCalls++
 				// First sync hits a 401 and reports unauthorized; the retry just fails plainly.
 				if (syncCalls == 1) secondArg<suspend () -> Unit>().invoke()
@@ -738,7 +787,7 @@ class ProjectsListComponentTest : ComponentTest() {
 			reauth.component.reauthenticate("hunter2")
 			advanceUntilIdle()
 
-			coVerify(exactly = 2) { synchronizer.syncProjects(any(), any(), any(), any()) }
+			coVerify(exactly = 2) { synchronizer.syncProjects(any(), any(), any(), any(), any()) }
 			assertIs<ProjectsList.ModalDestination.ProjectSync>(comp.modalRouterState.value.child?.instance)
 		}
 
@@ -751,7 +800,7 @@ class ProjectsListComponentTest : ComponentTest() {
 			every { projectsRepository.getProjectTree(any()) } returns flatTree(projectDefA)
 			every { projectsRepository.loadProjectMetadata(projectDefA) } returns
 				metadata(Instant.fromEpochSeconds(1), projectId = projectDefA.id)
-			coEvery { synchronizer.syncProjects(any(), any(), any(), any()) } returns true
+			coEvery { synchronizer.syncProjects(any(), any(), any(), any(), any()) } returns true
 			coEvery { synchronizer.probeUnchangedProjects(any()) } returns setOf(projectDefA.id)
 			val comp = newComponent()
 
@@ -774,7 +823,7 @@ class ProjectsListComponentTest : ComponentTest() {
 			every { projectsRepository.getProjectTree(any()) } answers { flatTree(*onDisk.toTypedArray()) }
 			every { projectsRepository.loadProjectMetadata(any()) } returns metadata(Instant.fromEpochSeconds(1))
 			every { statsReader.loadTotalWords(any()) } returns null
-			coEvery { synchronizer.syncProjects(any(), any(), any(), any()) } coAnswers {
+			coEvery { synchronizer.syncProjects(any(), any(), any(), any(), any()) } coAnswers {
 				onDisk = listOf(adopted)
 				awaitCancellation()
 			}

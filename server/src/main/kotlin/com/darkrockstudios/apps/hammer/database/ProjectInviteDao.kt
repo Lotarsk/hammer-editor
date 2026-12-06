@@ -11,18 +11,22 @@ class ProjectInviteDao(database: Database) : KoinComponent {
 	private val queries = database.serverDatabase.projectInviteQueries
 	private val memberQueries = database.serverDatabase.projectMemberQueries
 	private val accessQueries = database.serverDatabase.projectAccessQueries
+	private val penNameQueries = database.serverDatabase.projectInvitePenNameQueries
 
 	enum class InsertResult { INSERTED, ALREADY_INVITED, FULL }
 
 	/**
 	 * Refuses once members plus pending invites reach [maxPeople]. The project row is locked for the
-	 * transaction so two concurrent invites cannot both pass the count.
+	 * transaction so two concurrent invites cannot both pass the count. [penName] (Little Dragon build) is
+	 * the pen name the owner invited by, kept for display.
 	 */
 	suspend fun insertInvite(
 		projectRowId: Long,
 		email: String,
 		invitedBy: Long,
 		maxPeople: Int,
+		penName: String? = null,
+		copyPolicy: String = "delete",
 	): InsertResult = withContext(ioDispatcher) {
 		queries.transactionWithResult {
 			accessQueries.lockProjectRow(projectRowId).executeAsOneOrNull()
@@ -32,7 +36,11 @@ class ProjectInviteDao(database: Database) : KoinComponent {
 				queries.countInvites(projectRowId).executeAsOne()
 			if (people >= maxPeople) return@transactionWithResult InsertResult.FULL
 
-			queries.insertInvite(projectRowId, email, invitedBy)
+			queries.insertInviteWithPolicy(projectRowId, email, invitedBy, copyPolicy)
+			if (penName != null) {
+				val inviteId = queries.getInviteId(projectRowId, email).executeAsOne()
+				penNameQueries.recordPenName(inviteId, penName)
+			}
 			InsertResult.INSERTED
 		}
 	}
@@ -65,9 +73,15 @@ class ProjectInviteDao(database: Database) : KoinComponent {
 			queries.transactionWithResult {
 				val invite = queries.getInviteForEmail(inviteId, email).executeAsOneOrNull()
 					?: return@transactionWithResult null
-				memberQueries.insertMember(invite.project_id, userId)
+				// Little Dragon build: the invite's copy policy carries over to the membership.
+				memberQueries.insertMemberWithPolicy(invite.project_id, userId, invite.copy_policy)
 				queries.deleteInvite(invite.id, invite.project_id)
 				invite
 			}
 		}
+
+	/** Little Dragon build: the pen names pending invites were made by, by invite id. */
+	suspend fun getInvitePenNames(projectRowId: Long): Map<Long, String> = withContext(ioDispatcher) {
+		penNameQueries.getPenNamesForProject(projectRowId).executeAsList().associate { it.invite_id to it.pen_name }
+	}
 }

@@ -2,7 +2,11 @@ package com.darkrockstudios.apps.hammer.common.server
 
 import com.darkrockstudios.apps.hammer.base.GroupId
 import com.darkrockstudios.apps.hammer.base.ProjectId
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyReport
 import com.darkrockstudios.apps.hammer.base.http.ApiGroupDefinition
+import com.darkrockstudios.apps.hammer.base.http.ApiLeaveRequest
+import com.darkrockstudios.apps.hammer.base.http.ApiLeaveResponse
+import com.darkrockstudios.apps.hammer.base.http.ApiProjectDefinition
 import com.darkrockstudios.apps.hammer.base.http.BeginProjectsSyncResponse
 import com.darkrockstudios.apps.hammer.base.http.CreateProjectResponse
 import com.darkrockstudios.apps.hammer.base.http.HEADER_SYNC_ID
@@ -55,6 +59,42 @@ class ServerProjectsApi(
 			}
 		)
 	}
+
+	/** Little Dragon build: joins the project an invitation offers; answers it as the account sync lists it. */
+	suspend fun acceptInvitation(inviteId: Long): Result<ApiProjectDefinition> =
+		post(
+			path = "/api/projects/$userId/invitation/$inviteId/accept",
+			parse = { it.body() },
+		)
+
+	/** Little Dragon build: turns an invitation down. */
+	suspend fun declineInvitation(inviteId: Long): Result<String> =
+		post(
+			path = "/api/projects/$userId/invitation/$inviteId/decline",
+			parse = { it.bodyAsText() },
+		)
+
+	/** Little Dragon build: leaves a shared project, giving [reason]; answers the copy policy that now applies. */
+	suspend fun leaveSharedProject(projectId: ProjectId, reason: String): Result<ApiLeaveResponse> =
+		post(
+			path = "/api/projects/$userId/shared/${projectId.id}/leave",
+			parse = { it.body() },
+			builder = {
+				contentType(ContentType.Application.Json)
+				setBody(ApiLeaveRequest(reason))
+			},
+		)
+
+	/** Little Dragon build: reports that this device deleted its copy of a shared project, or kept it parked. */
+	suspend fun reportSharedCopy(projectId: ProjectId, kept: Boolean): Result<String> =
+		post(
+			path = "/api/projects/$userId/shared/${projectId.id}/copy",
+			parse = { it.bodyAsText() },
+			builder = {
+				contentType(ContentType.Application.Json)
+				setBody(ApiCopyReport(kept))
+			},
+		)
 
 	suspend fun deleteProject(projectId: ProjectId, syncId: String): Result<String> {
 		return post(

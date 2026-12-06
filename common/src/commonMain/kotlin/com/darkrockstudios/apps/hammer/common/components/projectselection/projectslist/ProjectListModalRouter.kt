@@ -1,5 +1,6 @@
 package com.darkrockstudios.apps.hammer.common.components.projectselection.projectslist
 
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.router.slot.ChildSlot
 import com.arkivanov.decompose.router.slot.SlotNavigation
@@ -51,7 +52,7 @@ class ProjectListModalRouter(
 				config.offerServerDelete,
 				config.deletesOnServer,
 			)
-			is Config.ProjectLeave -> ProjectsList.ModalDestination.ProjectLeave(config.projectDef, config.ownerName)
+			is Config.ProjectLeave -> ProjectsList.ModalDestination.ProjectLeave(config.projectDef, config.ownerName, config.copyPolicy)
 			is Config.ProjectSyncOff -> ProjectsList.ModalDestination.ProjectSyncOff(config.projectDef)
 			is Config.GroupCreate -> ProjectsList.ModalDestination.GroupCreate(config.parent)
 			is Config.GroupRename -> ProjectsList.ModalDestination.GroupRename(config.groupDef)
@@ -107,8 +108,8 @@ class ProjectListModalRouter(
 		navigation.activate(Config.ProjectDelete(projectDef, offerServerDelete, deletesOnServer))
 	}
 
-	fun showProjectLeave(projectDef: ProjectDef, ownerName: String?) {
-		navigation.activate(Config.ProjectLeave(projectDef, ownerName))
+	fun showProjectLeave(projectDef: ProjectDef, ownerName: String?, copyPolicy: ApiCopyPolicy? = null) {
+		navigation.activate(Config.ProjectLeave(projectDef, ownerName, copyPolicy))
 	}
 
 	fun dismissProjectDelete() {
@@ -191,7 +192,11 @@ class ProjectListModalRouter(
 		) : Config()
 
 		@Serializable
-		data class ProjectLeave(val projectDef: ProjectDef, val ownerName: String?) : Config()
+		data class ProjectLeave(
+			val projectDef: ProjectDef,
+			val ownerName: String?,
+			val copyPolicy: ApiCopyPolicy? = null,
+		) : Config()
 
 		@Serializable
 		data class ProjectSyncOff(val projectDef: ProjectDef) : Config()

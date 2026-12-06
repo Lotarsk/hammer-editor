@@ -11,6 +11,8 @@ CREATE TABLE project (
     last_id BIGINT NOT NULL DEFAULT 0,
     last_sync TIMESTAMPTZ AS Instant NOT NULL DEFAULT NOW(),
     group_id BIGINT,
+    -- Little Dragon build: when the server first saw the project (its owner's first sync of it).
+    created_at TIMESTAMPTZ AS Instant NOT NULL DEFAULT NOW(),
     CONSTRAINT project_name_len CHECK (length(name) BETWEEN 1 AND 200),
     FOREIGN KEY(user_id) REFERENCES account(id) ON DELETE CASCADE,
     FOREIGN KEY(group_id) REFERENCES project_group(id) ON DELETE SET NULL,

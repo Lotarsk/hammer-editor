@@ -5,7 +5,11 @@ CREATE TABLE project_member (
     project_id BIGINT NOT NULL,
     user_id BIGINT NOT NULL,
     joined_at TIMESTAMPTZ AS Instant NOT NULL DEFAULT NOW(),
+    -- Little Dragon build: what happens to the co-author's copy when their access ends, carried over from
+    -- the invite they accepted. 'delete' removes it from their devices; 'keep' parks it.
+    copy_policy TEXT NOT NULL DEFAULT 'delete',
     PRIMARY KEY (project_id, user_id),
+    CONSTRAINT project_member_copy_policy_check CHECK (copy_policy IN ('delete', 'keep')),
     FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE,
     FOREIGN KEY(user_id) REFERENCES account(id) ON DELETE CASCADE
 );
@@ -58,3 +62,29 @@ SELECT EXISTS(
     JOIN account a ON a.id = pm.user_id
     WHERE pm.project_id = :projectId AND a.email = CAST(:email AS CITEXT)
 );
+
+-- Little Dragon build: copy policies.
+insertMemberWithPolicy:
+INSERT INTO project_member(project_id, user_id, copy_policy)
+VALUES (:projectId, :userId, :copyPolicy)
+ON CONFLICT DO NOTHING;
+
+getMemberPolicy:
+SELECT copy_policy FROM project_member WHERE project_id = :projectId AND user_id = :userId;
+
+setMemberPolicy:
+UPDATE project_member SET copy_policy = :copyPolicy WHERE project_id = :projectId AND user_id = :userId;
+
+getMembersWithPolicy:
+SELECT pm.user_id, a.pen_name, a.email, pm.joined_at, pm.copy_policy
+FROM project_member pm
+JOIN account a ON a.id = pm.user_id
+WHERE pm.project_id = :projectId
+ORDER BY pm.joined_at;
+
+-- The policy of each of the user's memberships, by project uuid.
+getPoliciesForUser:
+SELECT p.uuid, pm.copy_policy
+FROM project_member pm
+JOIN project p ON p.id = pm.project_id
+WHERE pm.user_id = :userId;

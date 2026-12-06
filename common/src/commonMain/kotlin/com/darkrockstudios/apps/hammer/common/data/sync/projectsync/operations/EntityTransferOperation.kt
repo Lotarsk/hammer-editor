@@ -12,6 +12,7 @@ import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.ClientProjec
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.ClientProjectSynchronizer.Companion.ENTITY_TOTAL
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntityConflictHandler
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntityDeleteOperationState
+import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntityEditsDatasource
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntityOriginalState
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntitySynchronizers
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntityTransferState
@@ -51,6 +52,7 @@ class EntityTransferOperation(
 	private val serverProjectApi: ServerProjectApi,
 	private val syncJournal: SyncJournal,
 	private val syncStatisticsRefresher: SyncStatisticsRefresher,
+	private val entityEdits: EntityEditsDatasource? = null,
 ) : SyncOperation(projectDef) {
 	override suspend fun execute(
 		state: SyncOperationState,
@@ -338,6 +340,7 @@ class EntityTransferOperation(
 				// Lock the downloaded entity's hash in as the conflict baseline: it's exactly
 				// what the server holds, so a later local edit won't forge a phantom conflict.
 				syncJournal.recordSyncedHash(id, serverEntity.hash())
+				entityResponse.getOrThrow().serverEdit?.let { entityEdits?.record(id, it) }
 				healServerIfEnriched(id, serverEntity, syncId, onLog)
 				onLog(
 					syncLogI(
@@ -428,7 +431,8 @@ class EntityTransferOperation(
 	): Boolean {
 		val type: EntityType? = entitySynchronizers.findEntityType(id)
 		return if (type != null) {
-			entitySynchronizers[type].uploadEntity(
+			val synchronizer = entitySynchronizers[type]
+			val uploaded = synchronizer.uploadEntity(
 				id, syncId, originalHash, onConflict, onLog,
 				onSynced = { syncedId, hash -> syncJournal.recordSyncedHash(syncedId, hash) },
 				// The chosen version may be the server's, so the caches no longer match.
@@ -436,6 +440,9 @@ class EntityTransferOperation(
 					if (resolved.countsInStatistics()) syncStatisticsRefresher.contentChanged()
 				},
 			)
+			// Last edited by (Little Dragon build): what the server now records for a shared book.
+			if (uploaded && entityEdits != null) synchronizer.lastUploadEdit?.let { entityEdits.record(id, it) }
+			uploaded
 		} else {
 			onLog(
 				syncLogW(

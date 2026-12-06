@@ -66,7 +66,7 @@ class ProjectAttributeSyncPhase(
 			plan.actions.forEach { action ->
 				val ok = when (action) {
 					is ProjectAttributeAction.RenameOnServer -> renameOnServer(id, action.name, syncId, onLog, onUnauthorized)
-					is ProjectAttributeAction.RenameLocally -> renameLocally(plan.local, action.name, onLog)
+					is ProjectAttributeAction.RenameLocally -> renameLocally(plan.local, action.name, action.fallbacks, onLog)
 						?.also { current[id] = it } != null
 
 					else -> true
@@ -119,11 +119,26 @@ class ProjectAttributeSyncPhase(
 		return false
 	}
 
-	/** The renamed project, or null when it could not be renamed. */
-	private suspend fun renameLocally(def: ProjectDef, name: String, onLog: OnSyncLog): ProjectDef? {
-		val result = projectsRepository.renameProject(def, name, limitEncodedBytes = false)
+	/**
+	 * The renamed project, or null when it could not be renamed. Little Dragon build: when [name] fails
+	 * and [fallbacks] are given (a shared book), each is tried in turn; a project in use is not retried.
+	 */
+	private suspend fun renameLocally(
+		def: ProjectDef,
+		name: String,
+		fallbacks: List<String>,
+		onLog: OnSyncLog,
+	): ProjectDef? {
+		var result = projectsRepository.renameProject(def, name, limitEncodedBytes = false)
+		var renamedTo = name
+		val remaining = fallbacks.iterator()
+		while (!isSuccess(result) && !result.isInUse() && remaining.hasNext()) {
+			renamedTo = remaining.next()
+			if (renamedTo == def.name) return def
+			result = projectsRepository.renameProject(def, renamedTo, limitEncodedBytes = false)
+		}
 		if (isSuccess(result)) {
-			onLog(syncAccLogI(strRes.get(Res.string.sync_log_account_project_rename_client_from_server_success, name)))
+			onLog(syncAccLogI(strRes.get(Res.string.sync_log_account_project_rename_client_from_server_success, renamedTo)))
 			return result.data
 		}
 		if (result.isInUse()) {

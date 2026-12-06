@@ -2,6 +2,7 @@ package synchronizer
 
 import ENCYCLOPEDIA_ONLY_PROJECT_NAME
 import com.darkrockstudios.apps.hammer.base.http.SaveEntityResponse
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.darkrockstudios.apps.hammer.base.http.ApiErrorCode
 import com.darkrockstudios.apps.hammer.base.http.HttpResponseError
 import com.darkrockstudios.apps.hammer.common.server.HttpFailureException
@@ -41,6 +42,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.impl.annotations.MockK
 import io.mockk.mockk
+import kotlin.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import net.peanuuutz.tomlkt.Toml
@@ -729,6 +731,31 @@ class ClientEncyclopediaSynchronizerTest : BaseTest() {
 		assertFalse(result)
 		assertTrue(synced.isEmpty())
 		assertEquals(entry1().text, repository.loadEntry(entry1().id).entry.text)
+	}
+
+	@Test
+	fun `uploadEntity keeps who saved the server's copy while the conflict is resolved`() = runTest {
+		val sync = newSynchronizer()
+		val serverVersion = sync.createEntityForId(entry1().id).copy(text = "server's version")
+		val edit = ServerEdit("Ltlyaoi", Instant.parse("2026-11-07T20:15:00Z"))
+		coEvery {
+			serverProjectApi.uploadEntity(any(), any(), "old-hash", any(), false)
+		} returns Result.failure(EntityConflictException.EncyclopediaEntryConflictException(serverVersion, edit))
+		coEvery {
+			serverProjectApi.uploadEntity(any(), any(), null, any(), true)
+		} returns Result.success(SaveEntityResponse(saved = true))
+
+		var seen: ServerEdit? = null
+		launch { sync.conflictResolution.send(serverVersion) }
+		sync.uploadEntity(
+			id = entry1().id,
+			syncId = "sync",
+			originalHash = "old-hash",
+			onConflict = { seen = sync.lastConflictEdit },
+			onLog = {},
+		)
+
+		assertEquals(edit, seen)
 	}
 
 	@Test

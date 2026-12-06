@@ -1,0 +1,49 @@
+<!-- Little Dragon build: removing a co-author warns, shows their copy policy, and requires a reason. -->
+<div class="dialog-overlay" id="coauthor-dialog-overlay" onclick="closeCoauthorDialog(event)">
+	<div class="dialog dialog--warning" role="alertdialog" aria-modal="true" aria-labelledby="coauthor-dialog-title">
+		<div class="dialog__header">
+			<h3 id="coauthor-dialog-title">{{removeTitle}}</h3>
+			<button type="button" class="dialog__close" onclick="closeCoauthorDialog()" aria-label="{{msg.coauthor_dialog_cancel}}">
+				<i class="fas fa-times" aria-hidden="true"></i>
+			</button>
+		</div>
+		<form id="coauthor-remove-form"
+			  hx-delete="/story/{{projectNameForUrl}}/coauthors/members/{{memberId}}"
+			  hx-target="#coauthor-panel"
+			  hx-swap="outerHTML">
+			<div class="dialog__body">
+				<ul class="coauthor-leave__points">
+					<li><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> {{msg.coauthor_remove_unsynced}}</li>
+					<li><i class="fas fa-book" aria-hidden="true"></i> {{policyLine}}</li>
+				</ul>
+				<div class="form-field">
+					<label for="coauthor-remove-choice" class="form-field__label">{{msg.coauthor_remove_choice_label}}</label>
+					<select id="coauthor-remove-choice" name="reasonChoice" class="form-input">
+						<option value="">{{msg.coauthor_remove_choice_none}}</option>
+						<option value="{{msg.coauthor_remove_choice_finished}}">{{msg.coauthor_remove_choice_finished}}</option>
+						<option value="{{msg.coauthor_remove_choice_agreement}}">{{msg.coauthor_remove_choice_agreement}}</option>
+						<option value="{{msg.coauthor_remove_choice_inactive}}">{{msg.coauthor_remove_choice_inactive}}</option>
+					</select>
+				</div>
+				<div class="form-field">
+					<label for="coauthor-remove-reason" class="form-field__label">{{msg.coauthor_reason_label}}</label>
+					<textarea id="coauthor-remove-reason" name="reason" class="form-input" rows="3" maxlength="{{maxReason}}"
+							  {{#hasReasonError}}aria-invalid="true" aria-describedby="coauthor-remove-error" autofocus{{/hasReasonError}}>{{reasonDraft}}</textarea>
+				</div>
+				{{#hasReasonError}}
+					<p class="password-error coauthor-dialog__error" id="coauthor-remove-error" role="alert">
+						<i class="fas fa-circle-exclamation" aria-hidden="true"></i> {{reasonError}}
+					</p>
+				{{/hasReasonError}}
+			</div>
+			<div class="dialog__actions">
+				<button type="button" class="btn btn--ghost" onclick="closeCoauthorDialog()">
+					{{msg.coauthor_dialog_cancel}}
+				</button>
+				<button type="submit" class="btn btn--danger">
+					<i class="fa-solid fa-user-minus" aria-hidden="true"></i> {{msg.coauthor_remove}}
+				</button>
+			</div>
+		</form>
+	</div>
+</div>

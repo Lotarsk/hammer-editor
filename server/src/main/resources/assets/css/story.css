@@ -1852,6 +1852,54 @@
 	margin: 0.75rem 0 0;
 }
 
+/* Little Dragon build: the copy policy offered when inviting, shown and changed per co-author. */
+.coauthor-policy {
+	border: none;
+	margin: 1rem 0 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+
+.coauthor-policy__option {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-family: 'Lora', Georgia, serif;
+	font-size: 0.9rem;
+}
+
+.coauthor-policy .coauthor-invite__hint {
+	margin: 0.2rem 0 0;
+	font-size: 0.8125rem;
+	line-height: 1.45;
+	color: var(--neutral-600);
+}
+
+.coauthor-policy__current {
+	font-style: italic;
+}
+
+.coauthor-policy__change {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0.5rem 0 0;
+}
+
+.coauthor-policy__change .form-input {
+	flex: 1 1 9rem;
+	min-width: 0;
+	padding: 0.3rem 0.5rem;
+	font-size: 0.85rem;
+}
+
+.coauthor-last-edit {
+	font-style: italic;
+}
+
 /* ===== Request a Review dialog ===== */
 
 /* Tall sheet dialogs (review request, private share): pinned header and actions

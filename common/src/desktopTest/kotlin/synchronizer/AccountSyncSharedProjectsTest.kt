@@ -2,6 +2,8 @@ package synchronizer
 
 import com.darkrockstudios.apps.hammer.Res
 import com.darkrockstudios.apps.hammer.base.ProjectId
+import com.darkrockstudios.apps.hammer.base.http.ApiCopyPolicy
+import com.darkrockstudios.apps.hammer.base.http.ApiLeaveResponse
 import com.darkrockstudios.apps.hammer.base.http.ApiProjectDefinition
 import com.darkrockstudios.apps.hammer.base.http.BeginProjectsSyncResponse
 import com.darkrockstudios.apps.hammer.base.http.CreateProjectResponse
@@ -135,17 +137,28 @@ class AccountSyncSharedProjectsTest : ProjectsDirSyncTest() {
 		assertTrue(strRes.calls.any { it.first == Res.string.sync_log_account_project_resumed })
 	}
 
-	@Test
-	fun `leaving keeps the folder, out of sync, and sends the delete`() = runTest {
-		val def = sharedAndSynced()
-		coEvery { serverProjectsApi.deleteProject(sharedId, "sync-1") } returns Result.success("ok")
-
-		assertTrue(ProjectsService(repo, synchronizer()).leaveProject(def))
+	// Little Dragon build: leaving takes a reason, syncs first and is sent to its own endpoint (not as a
+	// delete), then applies the owner's copy policy; under "keep" the outcome is upstream's.
+	private suspend fun leave(def: ProjectDef) {
+		coEvery { serverProjectsApi.leaveSharedProject(sharedId, "Done") } returns
+			Result.success(ApiLeaveResponse(ApiCopyPolicy.KEEP))
+		coEvery { serverProjectsApi.reportSharedCopy(sharedId, true) } returns Result.success("ok")
+		val synchronizer = synchronizer()
+		assertTrue(ProjectsService(repo, synchronizer).leaveProject(def, "Done"))
 		assertTrue(sync())
+		synchronizer.completeLeaves(setOf(sharedId), onLog = {})
+	}
+
+	@Test
+	fun `leaving keeps the folder, out of sync, and sends the leave`() = runTest {
+		val def = sharedAndSynced()
+
+		leave(def)
 		serverLists()
 		assertTrue(sync())
 
-		coVerify(exactly = 1) { serverProjectsApi.deleteProject(sharedId, "sync-1") }
+		coVerify(exactly = 1) { serverProjectsApi.leaveSharedProject(sharedId, "Done") }
+		coVerify(exactly = 0) { serverProjectsApi.deleteProject(any(), any()) }
 		assertTrue(ffs.exists(def.path.toOkioPath()))
 		assertFalse(repo.isSyncEnabled(def))
 		assertEquals(journalJson, ffs.read(journal(def)) { readUtf8() })
@@ -156,9 +169,7 @@ class AccountSyncSharedProjectsTest : ProjectsDirSyncTest() {
 	@Test
 	fun `a project left and then shared again resumes`() = runTest {
 		val def = sharedAndSynced()
-		coEvery { serverProjectsApi.deleteProject(sharedId, "sync-1") } returns Result.success("ok")
-		assertTrue(ProjectsService(repo, synchronizer()).leaveProject(def))
-		assertTrue(sync())
+		leave(def)
 		serverLists()
 		assertTrue(sync())
 
@@ -204,9 +215,11 @@ class AccountSyncSharedProjectsTest : ProjectsDirSyncTest() {
 
 		assertTrue(sync())
 
-		assertEquals(listOf(local.id), tree().projects.map { it.id })
+		// Little Dragon build: instead of being skipped, it arrives under "Shared (shared)".
+		assertEquals(setOf(local.id, sharedId), tree().projects.map { it.id }.toSet())
 		assertNull(repo.getOwner(local))
-		assertTrue(strRes.calls.any { it.first == Res.string.sync_log_account_project_create_shared_name_taken })
+		assertEquals(sharedId, repo.findProject("Shared (shared)")?.id)
+		assertFalse(strRes.calls.any { it.first == Res.string.sync_log_account_project_create_shared_name_taken })
 		assertFalse(strRes.calls.any { it.first == Res.string.sync_log_account_project_create_client_name_taken })
 	}
 
@@ -247,19 +260,22 @@ class AccountSyncSharedProjectsTest : ProjectsDirSyncTest() {
 	@Test
 	fun `a leave the server answers not_member is dropped from the queue`() = runTest {
 		val def = sharedAndSynced()
-		coEvery { serverProjectsApi.deleteProject(sharedId, "sync-1") } returns Result.failure(
+		// Little Dragon build: the leave goes to its own endpoint once the book has synced.
+		coEvery { serverProjectsApi.leaveSharedProject(sharedId, "Done") } returns Result.failure(
 			HttpFailureException(
 				statusCode = HttpStatusCode.Forbidden,
 				error = HttpResponseError(error = "Forbidden", displayMessage = "nope", errorCode = ApiErrorCode.NOT_MEMBER),
 			)
 		)
-		assertTrue(ProjectsService(repo, synchronizer()).leaveProject(def))
+		val synchronizer = synchronizer()
+		assertTrue(ProjectsService(repo, synchronizer).leaveProject(def, "Done"))
 
 		assertTrue(sync())
+		synchronizer.completeLeaves(setOf(sharedId), onLog = {})
 		serverLists()
 		assertTrue(sync())
 
-		coVerify(exactly = 1) { serverProjectsApi.deleteProject(sharedId, "sync-1") }
-		assertTrue(accountSyncDatasource.load().projectsToDelete.isEmpty())
+		coVerify(exactly = 1) { serverProjectsApi.leaveSharedProject(sharedId, "Done") }
+		assertTrue(accountSyncDatasource.load().projectsToLeave.isEmpty())
 	}
 }

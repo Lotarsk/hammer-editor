@@ -28,4 +28,9 @@ data class Info(
 	/** The owner's account id for a project shared with this account; null for the account's own. */
 	val ownerId: Long? = null,
 	val ownerName: String? = null,
+	/**
+	 * Little Dragon build: for a shared project, what happens to this copy when access ends ("delete" or
+	 * "keep"), as the server last reported it.
+	 */
+	val copyPolicy: String? = null,
 )

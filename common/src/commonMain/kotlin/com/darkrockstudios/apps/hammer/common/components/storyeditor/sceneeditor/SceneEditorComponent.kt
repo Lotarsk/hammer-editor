@@ -29,6 +29,7 @@ import com.darkrockstudios.apps.hammer.common.data.globalsettings.GlobalSettings
 import com.darkrockstudios.apps.hammer.common.data.projectsrepository.ProjectsRepository
 import com.darkrockstudios.apps.hammer.common.data.references.AutoConfirmReferencesUseCase
 import com.darkrockstudios.apps.hammer.common.data.sceneeditorrepository.SceneEditorService
+import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntityEditsDatasource
 import com.darkrockstudios.apps.hammer.common.spellcheck.ProjectDictionaryUseCase
 import com.darkrockstudios.apps.hammer.common.spellcheck.ProjectSpellCheckService
 import io.github.aakira.napier.Napier
@@ -61,6 +62,8 @@ class SceneEditorComponent(
 
 	private val spellCheckService: ProjectSpellCheckService by projectInject()
 	private val projectDictionary: ProjectDictionaryUseCase by projectInject()
+	// Little Dragon build: optional, so a scope without it (a test's) shows no "last edited by" line.
+	private val entityEdits: EntityEditsDatasource? by lazy { projectScope.scope.getOrNull<EntityEditsDatasource>() }
 	override val imageInsert = imageInsertSession(ImagePickTarget.EditorInsert(originalSceneItem.id))
 
 	private val _state = MutableValue(
@@ -198,9 +201,10 @@ class SceneEditorComponent(
 	override fun loadSceneContent() {
 		scope.launch {
 			val buffer = sceneEditor.loadSceneBufferAsync(sceneDef)
+			val lastEdit = entityEdits?.get(sceneDef.id)
 			withContext(dispatcherMain) {
 				_state.getAndUpdate {
-					it.copy(sceneBuffer = buffer, isLoading = false)
+					it.copy(sceneBuffer = buffer, isLoading = false, lastEdit = lastEdit)
 				}
 			}
 		}

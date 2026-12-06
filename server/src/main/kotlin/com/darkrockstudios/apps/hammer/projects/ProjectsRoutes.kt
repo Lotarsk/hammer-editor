@@ -8,6 +8,7 @@ import com.darkrockstudios.apps.hammer.base.http.CreateProjectResponse
 import com.darkrockstudios.apps.hammer.base.http.HEADER_SYNC_ID
 import com.darkrockstudios.apps.hammer.base.http.HttpResponseError
 import com.darkrockstudios.apps.hammer.account.AccountsRepository
+import com.darkrockstudios.apps.hammer.collaboration.CollaborationService
 import com.darkrockstudios.apps.hammer.base.http.ProjectsSyncProbeRequest
 import com.darkrockstudios.apps.hammer.base.http.ProjectsSyncProbeResponse
 import com.darkrockstudios.apps.hammer.plugins.ServerUserIdPrincipal
@@ -213,14 +214,19 @@ private suspend fun RoutingContext.handleBeginProjectsSync(
 	val result = projectsRepository.beginProjectsSync(principal.id, installId)
 	if (isSuccess(result)) {
 		val syncData = result.data
+		// Little Dragon build: each shared project's copy policy, pending invitations, and ended access.
+		val collaboration = call.application.get<CollaborationService>()
+		val policies = collaboration.memberPolicies(principal.id)
 		call.respond(
 			BeginProjectsSyncResponse(
 				syncId = syncData.syncId,
 				projects = syncData.projects.map { it.toApi(syncData.projectPlacements[it.uuid]) }.toSet() +
-					syncData.sharedProjects.map { it.toApi() },
+					syncData.sharedProjects.map { it.toApi().copy(copyPolicy = policies[it.projectDef.uuid]) },
 				deletedProjects = syncData.deletedProjects,
 				ideasStateHash = ideasRepository.getIdeasStateHash(principal.id),
 				groups = syncData.groups.map { it.toApi() }.toSet(),
+				invitations = collaboration.invitations(principal.id),
+				endedAccess = collaboration.endedAccess(principal.id, installId),
 			),
 		)
 	} else {
@@ -357,6 +363,8 @@ private suspend fun RoutingContext.handleCreateProject(projectsRepository: Proje
 	val result = projectsRepository.createProject(principal.id, syncId, projectName, projectId, placement.groupId)
 	if (isSuccess(result)) {
 		val data = result.data
+		// Little Dragon build: the record starts with the owner's first sync of the project.
+		if (!data.alreadyExisted) call.application.get<CollaborationService>().projectCreated(data.project.uuid)
 		call.respond(CreateProjectResponse(data.project.uuid, data.alreadyExisted, data.groupId))
 	} else {
 		call.respondSyncFailure(result.exception)

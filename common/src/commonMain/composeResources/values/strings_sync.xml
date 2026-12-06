@@ -368,4 +368,37 @@
 	<string name="project_settings_plugins_empty_body">Plugins add actions, spelling and grammar checks, and export formats. Install them in Settings, on the Plugins tab, from the project list. Then you can turn each one on or off for this project here.</string>
 	<string name="project_settings_plugins_empty_body_here">Plugins add actions, spelling and grammar checks, and export formats. Install them here or in Settings, on the Plugins tab. Then you can turn each one on or off for this project.</string>
 	<string name="sync_conflict_field_changed">CHANGED</string>
+	<!-- Last edited by (Little Dragon build) -->
+	<string name="sync_conflict_server_edited_by">Server copy saved by %1$s · %2$s</string>
+	<!-- Little Dragon build: invitations in the sync dialog -->
+	<string name="sync_invitation_title">Invitation to collaborate</string>
+	<string name="sync_invitation_message">%1$s wishes to collaborate with you on:</string>
+	<string name="sync_invitation_terms_delete">If you leave or are removed, your copy of the book is deleted from your devices.</string>
+	<string name="sync_invitation_terms_keep">If you leave or are removed, you may keep a copy of the book, with sync off.</string>
+	<string name="sync_invitation_detail">Accepting adds the book to this device and syncs it, and agrees to these terms.</string>
+	<string name="sync_invitation_accept">Accept</string>
+	<string name="sync_invitation_decline">Decline</string>
+	<string name="sync_invitation_later">Later</string>
+	<string name="sync_log_account_invitation_accepted">Joined %1$s, shared by %2$s</string>
+	<string name="sync_log_account_invitation_declined">Declined the invitation to %1$s</string>
+	<string name="sync_log_account_invitation_failed">Could not answer the invitation to %1$s</string>
+	<string name="sync_log_account_invitation_pen_name">Could not join %1$s: set a pen name on the website first</string>
+	<!-- Little Dragon build: a shared book whose name is taken here -->
+	<string name="sync_log_account_shared_project_renamed_on_arrival">The shared book %1$s arrived as %2$s: the name is taken on this device</string>
+	<!-- Little Dragon build: copy policy and ended access -->
+	<string name="sync_shared_owner_unnamed">The owner</string>
+	<string name="sync_terms_delete">if you leave or are removed, your copy is deleted</string>
+	<string name="sync_terms_keep">if you leave or are removed, you may keep a copy with sync off</string>
+	<string name="sync_log_account_shared_terms_changed">%1$s changed the terms for %2$s: %3$s</string>
+	<string name="sync_log_account_shared_removed">Removed from %1$s by %2$s: %3$s.</string>
+	<string name="sync_log_account_shared_removed_no_reason">Removed from %1$s by %2$s.</string>
+	<string name="sync_log_account_shared_left">You left %1$s: %2$s.</string>
+	<string name="sync_log_account_shared_left_no_reason">You left %1$s.</string>
+	<string name="sync_log_account_shared_project_deleted">%2$s deleted %1$s.</string>
+	<string name="sync_shared_copy_deleted">Your copy has been deleted.</string>
+	<string name="sync_shared_copy_kept">Your copy is kept on this device, with sync off.</string>
+	<string name="sync_log_account_shared_copy_delete_failed">Could not delete your copy of %1$s; it is tried again at the next sync</string>
+	<string name="sync_log_account_leave_waiting">Leaving %1$s once it has synced</string>
+	<string name="sync_log_account_leave_done">Left %1$s.</string>
+	<string name="sync_log_account_leave_failed">Could not leave %1$s; it is tried again at the next sync</string>
 </resources>

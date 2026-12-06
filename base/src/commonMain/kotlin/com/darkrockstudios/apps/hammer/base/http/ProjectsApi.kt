@@ -18,6 +18,8 @@ data class ApiProjectDefinition(
 	val ownerId: Long? = null,
 	/** Owner's pen name at the time of the response, for display only. */
 	val ownerName: String? = null,
+	/** Little Dragon build: for a shared project, the co-author's copy policy (see [ApiCopyPolicy]). */
+	val copyPolicy: ApiCopyPolicy? = null,
 )
 
 @Serializable
@@ -48,6 +50,10 @@ data class BeginProjectsSyncResponse(
 	 */
 	val ideasStateHash: String? = null,
 	val groups: Set<ApiGroupDefinition> = emptySet(),
+	/** Little Dragon build: invitations this account has not answered yet. */
+	val invitations: List<ApiInvitation> = emptyList(),
+	/** Little Dragon build: shared projects whose access ended and that this device has not yet acted on. */
+	val endedAccess: List<ApiEndedAccess> = emptyList(),
 )
 
 @Serializable

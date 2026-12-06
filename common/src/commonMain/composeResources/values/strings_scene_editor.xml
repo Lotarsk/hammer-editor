@@ -90,4 +90,6 @@
 	<string name="scene_editor_no_scene_selected">Pick a scene to start writing.</string>
 
 	<string name="default_draft_name">New Draft</string>
+	<!-- Last edited by (Little Dragon build): a shared book's scene, as the server last recorded it -->
+	<string name="scene_editor_last_edited_by">Last edited by %1$s · %2$s</string>
 </resources>

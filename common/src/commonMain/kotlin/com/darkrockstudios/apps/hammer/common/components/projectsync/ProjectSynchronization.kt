@@ -2,6 +2,7 @@ package com.darkrockstudios.apps.hammer.common.components.projectsync
 
 import com.arkivanov.decompose.value.Value
 import com.darkrockstudios.apps.hammer.base.http.ApiProjectEntity
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.darkrockstudios.apps.hammer.base.http.projectdata.ProjectData
 import com.darkrockstudios.apps.hammer.base.timeline.TimelineDateProblem
 import com.darkrockstudios.apps.hammer.base.timeline.TimelineDef
@@ -36,6 +37,8 @@ interface ProjectSynchronization {
 	data class State(
 		val syncProgress: Float = 0f,
 		val entityConflict: EntityConflict<*>? = null,
+		/** Who saved the server's side of [entityConflict], when the server says. */
+		val conflictServerEdit: ServerEdit? = null,
 		val projectDataConflict: ProjectDataConflictState? = null,
 		val conflictTitle: StringResource? = null,
 		val showLog: Boolean = false,

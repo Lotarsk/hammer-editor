@@ -172,7 +172,8 @@ class CoAuthorStoryPageWebTest : WebEndToEndTest() {
 			assertContains(dialogBody, "stays with $ownerPenName, untouched")
 			assertContains(dialogBody, """hx-post="/story/$segment/leave"""")
 
-			val left = member.hxPost("story/$segment/leave")
+			// Little Dragon build: leaving takes a reason.
+			val left = member.hxPost("story/$segment/leave", "reason=Moving+on")
 			assertEquals(HttpStatusCode.NoContent, left.status)
 			assertEquals("/dashboard", left.headers["HX-Redirect"])
 			assertFalse(isMember())

@@ -14,6 +14,7 @@ import com.darkrockstudios.apps.hammer.encyclopedia_create_entry_toast_too_long
 import com.darkrockstudios.apps.hammer.scene_draft_invalid_name
 import org.jetbrains.compose.resources.StringResource
 import com.darkrockstudios.apps.hammer.base.http.ApiSceneType
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.darkrockstudios.apps.hammer.base.http.projectdata.ProjectData
 import com.darkrockstudios.apps.hammer.base.timeline.CalendarDef
 import com.darkrockstudios.apps.hammer.base.timeline.StoryDate
@@ -43,6 +44,7 @@ import com.darkrockstudios.apps.hammer.common.data.projectdata.ProjectDataReposi
 import com.darkrockstudios.apps.hammer.common.data.projectdata.StoredProjectData
 import com.darkrockstudios.apps.hammer.common.data.sceneeditorrepository.SceneEditorService
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.ClientProjectSynchronizer
+import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntitySynchronizers
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.SyncLogLevel
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.SyncLogMessage
 import com.darkrockstudios.apps.hammer.common.data.timelinerepository.TimeLineEvent
@@ -91,6 +93,9 @@ class ProjectSynchronizationComponentTest : ComponentTest() {
 	private lateinit var timeLineRepository: TimeLineRepository
 	private lateinit var sceneDraftRepository: SceneDraftRepository
 	private lateinit var synchronizer: ClientProjectSynchronizer
+	private val entitySynchronizers: EntitySynchronizers = mockk<EntitySynchronizers>(relaxed = true).also {
+		every { it.lastConflictEdit(any()) } returns null
+	}
 	private lateinit var conflictBroker: ProjectDataConflictBroker
 	private lateinit var imagesRepository: ImagesRepository
 	private lateinit var projectDataDatasource: ProjectDataDatasource
@@ -139,6 +144,7 @@ class ProjectSynchronizationComponentTest : ComponentTest() {
 				scoped { timeLineRepository }
 				scoped { sceneDraftRepository }
 				scoped { synchronizer }
+				scoped { entitySynchronizers }
 				scoped { conflictBroker }
 				scoped { imagesRepository }
 				scoped { ProjectDataRepository(projectDataDatasource, projectDef) }
@@ -351,6 +357,27 @@ class ProjectSynchronizationComponentTest : ComponentTest() {
 		assertEquals("local content", conflict.clientEntity.content)
 		assertEquals(setOf("tag"), conflict.clientEntity.tags)
 		assertNotNull(comp.state.value.conflictTitle)
+	}
+
+	@Test
+	fun `A conflict says who saved the server's copy`() = runTest(mainTestDispatcher) {
+		val serverNote = ApiProjectEntity.NoteEntity(id = 5, content = "server content", created = Instant.DISTANT_PAST)
+		coEvery { notesRepository.getNoteById(5) } returns
+			NoteContainer(NoteContent(id = 5, created = Instant.DISTANT_FUTURE, content = "local content"))
+		val edit = ServerEdit("Ltlyaoi", Instant.parse("2026-11-07T20:15:00Z"))
+		every { entitySynchronizers.lastConflictEdit(serverNote) } returns edit
+
+		stubSync { callbacks ->
+			callbacks.onConflict(serverNote)
+			awaitCancellation()
+		}
+
+		val comp = newComponent()
+		context.resume()
+		comp.syncProject { }
+		advanceUntilIdle()
+
+		assertEquals(edit, comp.state.value.conflictServerEdit)
 	}
 
 	@Test

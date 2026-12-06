@@ -1,3 +1,5 @@
+import kotlin.time.Instant;
+
 CREATE TABLE story_entity (
     user_id BIGINT NOT NULL,
     project_id BIGINT NOT NULL,
@@ -6,10 +8,14 @@ CREATE TABLE story_entity (
     content TEXT NOT NULL,
     hash TEXT NOT NULL,
     cipher TEXT,
+    -- Who last saved this entity, and when: the owner or a co-author. Recorded on every accepted upload.
+    edited_by BIGINT,
+    edited_at TIMESTAMPTZ AS Instant,
     -- 64 MiB; must match MAX_ENTITY_CONTENT_LENGTH in ProjectEntityDatabaseDatasource.
     CONSTRAINT story_entity_content_max CHECK (length(content) <= 67108864),
     FOREIGN KEY(user_id) REFERENCES account(id) ON DELETE CASCADE,
     FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE,
+    FOREIGN KEY(edited_by) REFERENCES account(id) ON DELETE SET NULL,
     UNIQUE(user_id, project_id, id)
 );
 
@@ -132,6 +138,26 @@ updateHash:
 UPDATE story_entity
 SET hash = :hash
 WHERE user_id = :userId AND project_id = :projectId AND id = :id;
+
+markEdited:
+UPDATE story_entity
+SET edited_by = :editorId, edited_at = :editedAt
+WHERE user_id = :userId AND project_id = :projectId AND id = :id;
+
+-- The editor's pen name, falling back to their email.
+getEntityEdit:
+SELECT e.edited_at, COALESCE(a.pen_name, a.email) AS editor_name
+FROM story_entity e
+JOIN account a ON a.id = e.edited_by
+WHERE e.user_id = :userId AND e.project_id = :projectId AND e.id = :id AND e.edited_at IS NOT NULL;
+
+lastProjectEdit:
+SELECT e.edited_at, COALESCE(a.pen_name, a.email) AS editor_name
+FROM story_entity e
+JOIN account a ON a.id = e.edited_by
+WHERE e.user_id = :userId AND e.project_id = :projectId AND e.edited_at IS NOT NULL
+ORDER BY e.edited_at DESC
+LIMIT 1;
 
 deleteEntity:
 DELETE FROM story_entity

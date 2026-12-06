@@ -14,6 +14,9 @@
 						<span class="card__subtitle">
 							<i class="fa-solid fa-user-group" aria-hidden="true"></i> {{ownerLine}}
 						</span>
+						<span class="card__subtitle coauthor-invite__terms">
+							<i class="fa-solid fa-scale-balanced" aria-hidden="true"></i> {{termsLine}}
+						</span>
 						<form class="coauthor-invite__form"
 							  hx-post="/dashboard/invites/{{id}}/accept"
 							  hx-target="#coauthor-invites"

@@ -101,6 +101,7 @@ import com.darkrockstudios.apps.hammer.common.data.sceneeditorrepository.SceneRe
 import com.darkrockstudios.apps.hammer.common.data.sceneeditorrepository.scenemetadata.SceneMetadataDatasource
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.AccountSyncDatasource
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.ClientAccountSynchronizer
+import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.SharedCopyRemover
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.ProjectAttributeSyncPhase
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.groups.GroupSyncPhase
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.AccountSessionLock
@@ -115,6 +116,7 @@ import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntitySynchr
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.ProjectCreateResolver
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.ProjectSyncGateRepository
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.SyncJournalDatasource
+import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.EntityEditsDatasource
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.SyncJournal
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.operations.BackupOperation
 import com.darkrockstudios.apps.hammer.common.data.sync.projectsync.operations.CollateIdsOperation
@@ -317,7 +319,27 @@ val mainModule = module {
 	single<ProjectCreateResolver>()
 	single<GroupSyncPhase>()
 	single<ProjectAttributeSyncPhase>()
-	single<ClientAccountSynchronizer>()
+	single { SharedCopyRemover(get(), get(), get()) }
+	single {
+		ClientAccountSynchronizer(
+			fileSystem = get(),
+			globalSettingsStore = get(),
+			projectsRepository = get(),
+			serverProjectsApi = get(),
+			accountSyncDatasource = get(),
+			groupSyncPhase = get(),
+			projectAttributeSyncPhase = get(),
+			projectCreateResolver = get(),
+			sessionLock = get(),
+			ideasSynchronizer = get(),
+			dataMigrator = get(),
+			networkConnectivity = get(),
+			json = get(),
+			toml = get(),
+			strRes = get(),
+			sharedCopyRemover = get(),
+		)
+	}
 	single<ProjectsService>()
 
 	single<ProjectBackupService>()
@@ -424,6 +446,7 @@ val mainModule = module {
 		scoped<TimelineReferenceRemapper>()
 
 		scoped<SyncJournalDatasource>()
+		scoped<EntityEditsDatasource>()
 
 		scoped<ClientSceneSynchronizer>()
 		scoped<ClientNoteSynchronizer>()
@@ -439,7 +462,17 @@ val mainModule = module {
 		factory<BackupOperation>()
 		factory<IdConflictResolutionOperation>()
 		factory<EntityDeleteOperation>()
-		factory<EntityTransferOperation>()
+		factory {
+			EntityTransferOperation(
+				projectDef = get(),
+				strRes = get(),
+				entitySynchronizers = get(),
+				serverProjectApi = get(),
+				syncJournal = get(),
+				syncStatisticsRefresher = get(),
+				entityEdits = get(),
+			)
+		}
 		factory<WritingActivitySyncOperation>()
 		factory<ProjectDataSyncOperation>()
 		factory<FinalizeSyncOperation>()

@@ -3,6 +3,7 @@ package com.darkrockstudios.apps.hammer.common.data.sync.projectsync
 import com.darkrockstudios.apps.hammer.base.http.ApiProjectEntity
 import com.darkrockstudios.apps.hammer.base.http.EntityHash
 import com.darkrockstudios.apps.hammer.base.http.EntityType
+import com.darkrockstudios.apps.hammer.base.http.ServerEdit
 import com.darkrockstudios.apps.hammer.base.http.synchronizer.EntityConflictException
 import com.darkrockstudios.apps.hammer.common.data.ProjectDef
 import com.darkrockstudios.apps.hammer.common.server.ServerProjectApi
@@ -16,6 +17,17 @@ abstract class EntitySynchronizer<T : ApiProjectEntity>(
 	protected val serverProjectApi: ServerProjectApi,
 ) {
 	val conflictResolution = Channel<T>()
+
+	/** Who saved the server's copy in the conflict now being resolved, when the server says. */
+	var lastConflictEdit: ServerEdit? = null
+		private set
+
+	/**
+	 * Who the server recorded as the editor of the last accepted upload, on a shared book ("last
+	 * edited by", Little Dragon build); null when the server did not say.
+	 */
+	var lastUploadEdit: ServerEdit? = null
+		private set
 
 	abstract suspend fun prepareForSync()
 	abstract suspend fun ownsEntity(id: Int): Boolean
@@ -39,6 +51,7 @@ abstract class EntitySynchronizer<T : ApiProjectEntity>(
 		// Invoked just before the version chosen for a conflict is stored locally.
 		beforeStoringResolved: suspend (entity: T) -> Unit = {},
 	): Boolean {
+		lastUploadEdit = null
 		Napier.d("Uploading Scene $id")
 
 		val entity = createEntityForId(id)
@@ -52,12 +65,14 @@ abstract class EntitySynchronizer<T : ApiProjectEntity>(
 		return if (result.isSuccess) {
 			onLog(syncLogI("Uploaded Scene $id", projectDef))
 			onSynced(id, entity.hash())
+			lastUploadEdit = result.getOrNull()?.serverEdit
 			true
 		} else {
 			val exception = result.exceptionOrNull()
 			val conflictException = exception as? EntityConflictException
 			if (conflictException != null) {
 				onLog(syncLogW("Conflict for scene $id detected", projectDef))
+				lastConflictEdit = conflictException.serverEdit
 				onConflict(conflictException.entity as T)
 
 				val resolvedEntity = conflictResolution.receive()
@@ -75,6 +90,7 @@ abstract class EntitySynchronizer<T : ApiProjectEntity>(
 					// No baseline is recorded, so the entity stays dirty and the next sync conflicts again.
 					if (storeEntity(resolvedEntity, syncId, onLog)) {
 						onSynced(id, resolvedEntity.hash())
+						lastUploadEdit = resolveResult.getOrNull()?.serverEdit
 						true
 					} else {
 						Napier.w("Failed to store the resolved version of entity $id locally")

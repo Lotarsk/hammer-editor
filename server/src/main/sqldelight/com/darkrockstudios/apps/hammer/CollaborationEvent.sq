@@ -1,0 +1,119 @@
+import kotlin.time.Instant;
+
+-- Little Dragon build: the append-only record of who had access to a project, when, and why it ended.
+-- Insert and select queries only: no row is ever updated or deleted by the server. Rows do not
+-- cascade with the project, and names are copied in at the time, so the record still reads
+-- correctly after a rename, the project's deletion or an account's deletion (whose ids go NULL).
+CREATE TABLE collaboration_event (
+    id BIGSERIAL PRIMARY KEY,
+    project_uuid TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    owner_id BIGINT,
+    owner_name TEXT NOT NULL,
+    subject_id BIGINT,
+    subject_name TEXT NOT NULL,
+    actor_id BIGINT,
+    event TEXT NOT NULL,
+    reason TEXT,
+    copy_policy TEXT,
+    device TEXT,
+    occurred_at TIMESTAMPTZ AS Instant NOT NULL DEFAULT NOW(),
+    CONSTRAINT collaboration_event_event_check CHECK (event IN (
+        'project_created', 'invited', 'invite_revoked', 'invite_declined', 'joined', 'left', 'removed',
+        'copy_deleted', 'copy_kept', 'copy_policy_changed', 'project_deleted'
+    )),
+    CONSTRAINT collaboration_event_reason_len CHECK (reason IS NULL OR length(reason) BETWEEN 1 AND 500),
+    CONSTRAINT collaboration_event_copy_policy_check CHECK (copy_policy IS NULL OR copy_policy IN ('delete', 'keep')),
+    FOREIGN KEY(owner_id) REFERENCES account(id) ON DELETE SET NULL,
+    FOREIGN KEY(subject_id) REFERENCES account(id) ON DELETE SET NULL,
+    FOREIGN KEY(actor_id) REFERENCES account(id) ON DELETE SET NULL
+);
+
+CREATE INDEX collaboration_event_project_idx ON collaboration_event (project_uuid, occurred_at);
+CREATE INDEX collaboration_event_subject_idx ON collaboration_event (subject_id, project_uuid);
+
+insertEvent:
+INSERT INTO collaboration_event(
+    project_uuid, project_name, owner_id, owner_name, subject_id, subject_name, actor_id, event, reason,
+    copy_policy, device
+)
+VALUES (
+    :projectUuid, :projectName, :ownerId, :ownerName, :subjectId, :subjectName, :actorId, :event, :reason,
+    :copyPolicy, :device
+);
+
+selectForProject:
+SELECT *
+FROM collaboration_event
+WHERE project_uuid = :projectUuid
+ORDER BY id;
+
+selectForProjectAndSubject:
+SELECT *
+FROM collaboration_event
+WHERE project_uuid = :projectUuid AND subject_id = :subjectId
+ORDER BY id;
+
+selectOwnerOfProject:
+SELECT EXISTS(SELECT 1 FROM collaboration_event WHERE project_uuid = :projectUuid AND owner_id = :ownerId);
+
+selectHasHadCollaborator:
+SELECT EXISTS(SELECT 1 FROM collaboration_event WHERE project_uuid = :projectUuid AND event = 'joined');
+
+-- The latest end of [subjectId]'s access to the project, unless they joined again since.
+selectLatestEnding:
+SELECT *
+FROM collaboration_event e
+WHERE e.project_uuid = :projectUuid
+  AND e.subject_id = :subjectId
+  AND e.event IN ('left', 'removed', 'project_deleted')
+  AND NOT EXISTS (
+      SELECT 1 FROM collaboration_event later
+      WHERE later.project_uuid = e.project_uuid AND later.subject_id = e.subject_id
+        AND later.event IN ('joined', 'left', 'removed', 'project_deleted') AND later.id > e.id
+  )
+ORDER BY e.id DESC
+LIMIT 1;
+
+-- Ends of [subjectId]'s access to other owners' projects that [device] has not yet reported acting
+-- on (copy_deleted or copy_kept), and that no later join replaced. A NULL device matches NULL.
+selectUnreportedEndings:
+SELECT *
+FROM collaboration_event e
+WHERE e.subject_id = :subjectId
+  AND e.event IN ('left', 'removed', 'project_deleted')
+  AND (e.owner_id IS NULL OR e.owner_id != :subjectId)
+  AND NOT EXISTS (
+      SELECT 1 FROM collaboration_event later
+      WHERE later.project_uuid = e.project_uuid AND later.subject_id = e.subject_id
+        AND later.event IN ('joined', 'left', 'removed', 'project_deleted') AND later.id > e.id
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM collaboration_event report
+      WHERE report.project_uuid = e.project_uuid AND report.subject_id = e.subject_id
+        AND report.event IN ('copy_deleted', 'copy_kept') AND report.id > e.id
+        AND (report.device = :device OR (report.device IS NULL AND CAST(:device AS TEXT) IS NULL))
+  )
+ORDER BY e.id;
+
+selectHasReport:
+SELECT EXISTS(
+    SELECT 1 FROM collaboration_event report
+    WHERE report.project_uuid = :projectUuid AND report.subject_id = :subjectId
+      AND report.event IN ('copy_deleted', 'copy_kept') AND report.id > :afterId
+      AND (report.device = :device OR (report.device IS NULL AND CAST(:device AS TEXT) IS NULL))
+);
+
+-- An owner's account purge ends every co-author's access to their projects: one project_deleted
+-- per membership, with the names and the co-author's copy policy as they are now.
+insertProjectsDeletedForOwner:
+INSERT INTO collaboration_event(
+    project_uuid, project_name, owner_id, owner_name, subject_id, subject_name, actor_id, event, copy_policy
+)
+SELECT CAST(p.uuid AS TEXT), CAST(p.name AS TEXT), p.user_id, CAST(COALESCE(o.pen_name, o.email) AS TEXT),
+       pm.user_id, CAST(COALESCE(m.pen_name, m.email) AS TEXT), NULL, 'project_deleted', pm.copy_policy
+FROM project_member pm
+JOIN project p ON p.id = pm.project_id
+JOIN account o ON o.id = p.user_id
+JOIN account m ON m.id = pm.user_id
+WHERE p.user_id = :ownerId;

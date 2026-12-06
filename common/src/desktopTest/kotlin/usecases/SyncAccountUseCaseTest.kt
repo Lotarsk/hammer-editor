@@ -126,8 +126,9 @@ class SyncAccountUseCaseTest : BaseTest() {
 		)
 
 		accountSynchronizer = mockk(relaxed = true)
-		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any()) } returns true
+		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any(), any()) } returns true
 		coEvery { accountSynchronizer.probeUnchangedProjects(any()) } returns emptySet()
+		coEvery { accountSynchronizer.completeLeaves(any(), any()) } returns emptySet()
 
 		projectSynchronizers.clear()
 		listener = RecordingListener()
@@ -163,7 +164,7 @@ class SyncAccountUseCaseTest : BaseTest() {
 		localProject("Alpha", "a")
 		localProject("Beta", "b")
 		val alphaSync = projectSyncReturns("Alpha", true)
-		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any()) } returns false
+		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any(), any()) } returns false
 
 		val result = useCase().execute(listener)
 
@@ -175,6 +176,22 @@ class SyncAccountUseCaseTest : BaseTest() {
 		)
 		assertEquals(result.projects, listener.outcomes)
 		coVerify(exactly = 0) { alphaSync.sync(any(), any(), any(), any(), any(), any(), any()) }
+	}
+
+	@Test
+	fun `queued leaves are completed for the projects that synced, after their sync (Little Dragon build)`() = runTest {
+		localProject("Alpha", "a")
+		localProject("Beta", "b")
+		val alphaSync = projectSyncReturns("Alpha", true)
+		projectSyncReturns("Beta", false)
+		coEvery { accountSynchronizer.completeLeaves(any(), any()) } coAnswers {
+			coVerify(exactly = 1) { alphaSync.sync(any(), any(), any(), any(), any(), any(), any()) }
+			emptySet()
+		}
+
+		useCase().execute(listener)
+
+		coVerify(exactly = 1) { accountSynchronizer.completeLeaves(setOf(ProjectId("a")), any()) }
 	}
 
 	@Test
@@ -268,7 +285,7 @@ class SyncAccountUseCaseTest : BaseTest() {
 		localProject("Alpha", "a")
 		val beta = localProject("Beta", "b")
 		projectsRepository.setSyncEnabled(beta, false)
-		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any()) } returns false
+		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any(), any()) } returns false
 
 		val result = useCase().execute(listener)
 
@@ -314,7 +331,7 @@ class SyncAccountUseCaseTest : BaseTest() {
 	@Test
 	fun `unauthorized from account and project sync both reach the listener`() = runTest {
 		localProject("Alpha", "a")
-		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any()) } coAnswers {
+		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any(), any()) } coAnswers {
 			secondArg<suspend () -> Unit>().invoke()
 			true
 		}
@@ -334,7 +351,7 @@ class SyncAccountUseCaseTest : BaseTest() {
 	fun `an ideas failure fails the overall result but projects still sync`() = runTest {
 		localProject("Alpha", "a")
 		projectSyncReturns("Alpha", true)
-		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any()) } coAnswers {
+		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any(), any()) } coAnswers {
 			arg<(Boolean) -> Unit>(3).invoke(false)
 			true
 		}
@@ -365,7 +382,7 @@ class SyncAccountUseCaseTest : BaseTest() {
 		projectSyncReturns("Alpha", true)
 		val accountSyncStarted = CompletableDeferred<Unit>()
 		val releaseAccountSync = CompletableDeferred<Unit>()
-		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any()) } coAnswers {
+		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any(), any()) } coAnswers {
 			accountSyncStarted.complete(Unit)
 			releaseAccountSync.await()
 			true
@@ -389,7 +406,7 @@ class SyncAccountUseCaseTest : BaseTest() {
 		localProject("Beta", "b")
 		localProject("Gamma", "c")
 		var duringAccountSync: AccountSyncProgress? = null
-		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any()) } coAnswers {
+		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any(), any()) } coAnswers {
 			duringAccountSync = listener.progress
 			true
 		}
@@ -412,7 +429,7 @@ class SyncAccountUseCaseTest : BaseTest() {
 	@Test
 	fun `progress stays on the account when account sync fails`() = runTest {
 		localProject("Alpha", "a")
-		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any()) } returns false
+		coEvery { accountSynchronizer.syncProjects(any(), any(), any(), any(), any()) } returns false
 
 		useCase().execute(listener)
 

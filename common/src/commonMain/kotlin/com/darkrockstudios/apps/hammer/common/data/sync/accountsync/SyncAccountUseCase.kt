@@ -1,6 +1,7 @@
 package com.darkrockstudios.apps.hammer.common.data.sync.accountsync
 
 import com.darkrockstudios.apps.hammer.Res
+import com.darkrockstudios.apps.hammer.base.http.ApiInvitation
 import com.darkrockstudios.apps.hammer.base.http.storyideas.StoryIdea
 import com.darkrockstudios.apps.hammer.common.data.ProjectDef
 import com.darkrockstudios.apps.hammer.common.data.projectdata.ProjectDataConflictBroker
@@ -73,6 +74,9 @@ interface SyncAccountListener {
 
 	/** Returns the resolved idea, or null to leave the conflict unresolved. */
 	suspend fun onIdeaConflict(conflict: IdeaConflict): StoryIdea? = null
+
+	/** Little Dragon build: whether to join a book another author shared; null, the default, asks again next sync. */
+	suspend fun onInvitation(invitation: ApiInvitation): InvitationAnswer? = null
 }
 
 /**
@@ -121,6 +125,7 @@ class SyncAccountUseCase(
 			onUnauthorized = listener::onUnauthorized,
 			onIdeaConflict = listener::onIdeaConflict,
 			onIdeasSyncResult = { ideasSuccess = it },
+			onInvitation = listener::onInvitation,
 		)
 
 		yield()
@@ -165,6 +170,13 @@ class SyncAccountUseCase(
 			}.awaitAll()
 		}
 		outcomes.putAll(synced)
+
+		// Little Dragon build: a shared book being left is left once it has synced, so nothing is lost.
+		val syncedIds = candidates
+			.filter { outcomes[it.name] == ProjectSyncOutcome.Success || outcomes[it.name] == ProjectSyncOutcome.Unchanged }
+			.mapTo(mutableSetOf()) { it.id }
+		val left = accountSynchronizer.completeLeaves(syncedIds, listener::onLog)
+		if (left.isNotEmpty()) listener.onProjectsDiscovered(syncingProjects().first)
 
 		return SyncAccountResult(
 			accountSuccess = true,

@@ -549,6 +549,7 @@ fun ModalContent(component: ProjectsList, rootSnackbar: RootSnackbarHostState) {
 				component = component,
 				projectDef = overlay.projectDef,
 				ownerName = overlay.ownerName,
+				copyPolicy = overlay.copyPolicy,
 				close = { component.dismissProjectDelete() }
 			)
 		}

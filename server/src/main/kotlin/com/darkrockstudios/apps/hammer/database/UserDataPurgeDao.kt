@@ -58,6 +58,9 @@ class UserDataPurgeDao(
 			db.storyEntityQueries.deleteAllForUser(userId)
 			db.projectDataQueries.deleteAllForUser(userId)
 			db.writingActivityQueries.deleteAllForUser(userId)
+			// Little Dragon build: the purge ends each co-author's access; the record keeps it (and keeps
+			// every earlier row, whose account ids the foreign keys null).
+			db.collaborationEventQueries.insertProjectsDeletedForOwner(userId)
 			db.projectMemberQueries.deleteAllOnUserProjects(userId)
 			db.projectInviteQueries.deleteAllOnUserProjects(userId)
 			db.projectQueries.deleteAllForUser(userId)
@@ -69,6 +72,7 @@ class UserDataPurgeDao(
 			db.projectInviteQueries.deleteAllInvitedBy(userId)
 			// Addressed by email, so a later holder of the address does not inherit them.
 			db.projectInviteQueries.deleteAllForEmail(account.email)
+			db.projectInvitePenNameQueries.deleteOrphans()
 			db.storyIdeaQueries.deleteAllForUser(userId)
 			db.deletedIdeaQueries.deleteAllForUser(userId)
 			db.deletedProjectQueries.deleteAllForUser(userId)

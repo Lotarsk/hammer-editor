@@ -1,5 +1,6 @@
 package com.darkrockstudios.apps.hammer.common.projectselection
 
+import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.InvitationAnswer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,6 +111,7 @@ fun ProjectsSyncDialog(component: ProjectsList, rootSnackbar: RootSnackbarHostSt
 			onLogProjectFilterChange = { logProjectFilter = it },
 			onStop = { component.cancelProjectsSync() },
 			onResolveIdeaConflict = { component.resolveIdeaConflict(it) },
+			onAnswerInvitation = component::answerInvitation,
 			onClose = requestClose,
 		)
 	}
@@ -141,15 +143,17 @@ fun ProjectsSyncContent(
 	onStop: () -> Unit,
 	onResolveIdeaConflict: (StoryIdea) -> Unit,
 	onClose: () -> Unit,
+	onAnswerInvitation: (InvitationAnswer?) -> Unit = {},
 ) {
 	val allProjectsLabel = Res.string.account_sync_log_filter_all.get()
 	val ideaConflict = syncState.ideaConflict
+	val invitation = syncState.invitation
 
 	HdDialogFrame {
 		Column {
 			TitleAndToolbar(
 				inLogView = showLog,
-				inConflictView = ideaConflict != null,
+				inConflictView = ideaConflict != null || invitation != null,
 				syncComplete = syncState.syncComplete,
 				onStop = onStop,
 				onToggleLog = onToggleLog,
@@ -187,7 +191,10 @@ fun ProjectsSyncContent(
 					.fillMaxWidth()
 					.heightIn(min = DialogBodyMinHeight, max = DialogBodyMaxHeight),
 			) {
-				if (ideaConflict != null) {
+				if (invitation != null) {
+					// Little Dragon build: the account sync waits for the answer.
+					InvitationPrompt(invitation = invitation, onAnswer = onAnswerInvitation)
+				} else if (ideaConflict != null) {
 					// The dialog is too narrow for side-by-side panes; use the tabbed layout.
 					IdeaConflictUi(
 						conflict = ideaConflict,

@@ -10,6 +10,7 @@
 						<span class="shared-badge"><i class="fa-solid fa-user-group" aria-hidden="true"></i> {{sharedBy}}</span>
 					</span>
 					<span class="card__subtitle">{{msg.dashboard_last_sync}}: {{lastSync}}</span>
+					{{#hasLastEdit}}<span class="card__subtitle coauthor-last-edit">{{lastEdit}}</span>{{/hasLastEdit}}
 				</div>
 				<i class="fa-solid fa-chevron-right card__arrow" aria-hidden="true"></i>
 			</a>

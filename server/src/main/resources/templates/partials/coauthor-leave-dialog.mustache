@@ -6,20 +6,33 @@
 				<i class="fas fa-times" aria-hidden="true"></i>
 			</button>
 		</div>
-		<div class="dialog__body">
-			<ul class="coauthor-leave__points">
-				<li><i class="fas fa-book" aria-hidden="true"></i> {{leaveOwnerCopy}}</li>
-				<li><i class="fas fa-laptop" aria-hidden="true"></i> {{msg.story_leave_dialog_devices}}</li>
-				<li><i class="fas fa-envelope-open-text" aria-hidden="true"></i> {{msg.story_leave_dialog_rejoin}}</li>
-			</ul>
-		</div>
-		<div class="dialog__actions">
-			<button type="button" class="btn btn--ghost" onclick="closeCoauthorDialog()">
-				{{msg.story_leave_cancel}}
-			</button>
-			<button type="button" class="btn btn--danger" hx-post="/story/{{projectNameForUrl}}/leave">
-				<i class="fas fa-right-from-bracket" aria-hidden="true"></i> {{msg.story_leave_confirm}}
-			</button>
-		</div>
+		<!-- Little Dragon build: leaving takes a reason, kept in the collaboration record. -->
+		<form id="coauthor-leave-form" hx-post="/story/{{projectNameForUrl}}/leave">
+			<div class="dialog__body">
+				<ul class="coauthor-leave__points">
+					<li><i class="fas fa-book" aria-hidden="true"></i> {{leaveOwnerCopy}}</li>
+					<li><i class="fas fa-laptop" aria-hidden="true"></i> {{leavePolicy}}</li>
+					<li><i class="fas fa-envelope-open-text" aria-hidden="true"></i> {{msg.story_leave_dialog_rejoin}}</li>
+				</ul>
+				<div class="form-field">
+					<label for="coauthor-leave-reason" class="form-field__label">{{msg.coauthor_reason_label}}</label>
+					<textarea id="coauthor-leave-reason" name="reason" class="form-input" rows="3" maxlength="{{maxReason}}" required
+							  {{#hasReasonError}}aria-invalid="true" aria-describedby="coauthor-leave-error" autofocus{{/hasReasonError}}>{{reasonDraft}}</textarea>
+				</div>
+				{{#hasReasonError}}
+					<p class="password-error coauthor-dialog__error" id="coauthor-leave-error" role="alert">
+						<i class="fas fa-circle-exclamation" aria-hidden="true"></i> {{reasonError}}
+					</p>
+				{{/hasReasonError}}
+			</div>
+			<div class="dialog__actions">
+				<button type="button" class="btn btn--ghost" onclick="closeCoauthorDialog()">
+					{{msg.story_leave_cancel}}
+				</button>
+				<button type="submit" class="btn btn--danger">
+					<i class="fas fa-right-from-bracket" aria-hidden="true"></i> {{msg.story_leave_confirm}}
+				</button>
+			</div>
+		</form>
 	</div>
 </div>

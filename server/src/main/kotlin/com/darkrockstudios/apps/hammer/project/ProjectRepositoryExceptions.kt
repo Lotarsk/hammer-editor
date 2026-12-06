@@ -58,7 +58,16 @@ class NotMemberException(val projectId: ProjectId) :
 class NotOwnerException(val projectId: ProjectId) :
 	Exception("Project $projectId belongs to another account")
 
-enum class InviteRefusal { INVALID_EMAIL, OWNER_PEN_NAME_REQUIRED, OWN_ADDRESS, ALREADY_MEMBER, LIMIT_REACHED }
+enum class InviteRefusal {
+	INVALID_EMAIL,
+	OWNER_PEN_NAME_REQUIRED,
+	OWN_ADDRESS,
+	ALREADY_MEMBER,
+	LIMIT_REACHED,
+
+	/** Little Dragon build: no account holds the pen name invited. Pen names are public, so this says nothing new. */
+	UNKNOWN_PEN_NAME,
+}
 
 class InviteRefusedException(val reason: InviteRefusal) : Exception("Invite refused: $reason")
 

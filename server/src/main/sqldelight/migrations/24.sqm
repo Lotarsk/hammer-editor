@@ -1,0 +1,41 @@
+-- Migration 24 -> 25: collaboration records and copy policy (Little Dragon build). Mirrors
+-- CollaborationEvent.sq and the created_at / copy_policy columns of Project.sq, ProjectMember.sq and
+-- ProjectInvite.sq for already-deployed databases.
+
+ALTER TABLE project ADD COLUMN created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+ALTER TABLE project_member ADD COLUMN copy_policy TEXT NOT NULL DEFAULT 'delete';
+ALTER TABLE project_member ADD CONSTRAINT project_member_copy_policy_check
+    CHECK (copy_policy IN ('delete', 'keep'));
+
+ALTER TABLE project_invite ADD COLUMN copy_policy TEXT NOT NULL DEFAULT 'delete';
+ALTER TABLE project_invite ADD CONSTRAINT project_invite_copy_policy_check
+    CHECK (copy_policy IN ('delete', 'keep'));
+
+CREATE TABLE collaboration_event (
+    id BIGSERIAL PRIMARY KEY,
+    project_uuid TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    owner_id BIGINT,
+    owner_name TEXT NOT NULL,
+    subject_id BIGINT,
+    subject_name TEXT NOT NULL,
+    actor_id BIGINT,
+    event TEXT NOT NULL,
+    reason TEXT,
+    copy_policy TEXT,
+    device TEXT,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT collaboration_event_event_check CHECK (event IN (
+        'project_created', 'invited', 'invite_revoked', 'invite_declined', 'joined', 'left', 'removed',
+        'copy_deleted', 'copy_kept', 'copy_policy_changed', 'project_deleted'
+    )),
+    CONSTRAINT collaboration_event_reason_len CHECK (reason IS NULL OR length(reason) BETWEEN 1 AND 500),
+    CONSTRAINT collaboration_event_copy_policy_check CHECK (copy_policy IS NULL OR copy_policy IN ('delete', 'keep')),
+    FOREIGN KEY(owner_id) REFERENCES account(id) ON DELETE SET NULL,
+    FOREIGN KEY(subject_id) REFERENCES account(id) ON DELETE SET NULL,
+    FOREIGN KEY(actor_id) REFERENCES account(id) ON DELETE SET NULL
+);
+
+CREATE INDEX collaboration_event_project_idx ON collaboration_event (project_uuid, occurred_at);
+CREATE INDEX collaboration_event_subject_idx ON collaboration_event (subject_id, project_uuid);
