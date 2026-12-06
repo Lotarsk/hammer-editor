@@ -40,6 +40,7 @@ class UserDataPurgeDao(
 			db.storyKudosQueries.deleteAllOnUserProjects(userId)
 			db.storyKudosQueries.deleteAllOptOutsForUser(userId)
 			db.storyMatureWarningQueries.deleteAllForUser(userId)
+			db.storyPlainPageQueries.deleteAllForUser(userId)
 			db.publishedStoryReaderQueries.deleteAllForUser(userId)
 			db.publishedStoryReaderQueries.deleteAllTotalsForUser(userId)
 			db.publishedStoryReaderQueries.deleteAllSignedForUser(userId)

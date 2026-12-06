@@ -32,6 +32,7 @@ import com.darkrockstudios.apps.hammer.projects.ProjectsRepository
 import com.darkrockstudios.apps.hammer.story.StoryImageLinks
 import com.darkrockstudios.apps.hammer.story.StoryImageService
 import com.darkrockstudios.apps.hammer.story.StoryMatureWarningRepository
+import com.darkrockstudios.apps.hammer.story.StoryPlainPageRepository
 import com.darkrockstudios.apps.hammer.story.StoryRendererService
 import com.darkrockstudios.apps.hammer.story.StoryResult
 import com.darkrockstudios.apps.hammer.utilities.ServerResult
@@ -73,6 +74,7 @@ fun Route.storyPage(
 	projectAccessResolver: ProjectAccessResolver,
 	clock: kotlin.time.Clock,
 	storyMatureWarningRepository: StoryMatureWarningRepository,
+	storyPlainPageRepository: StoryPlainPageRepository,
 ) {
 	authenticatedOnly {
 		route("/story/{projectName}") {
@@ -182,6 +184,8 @@ fun Route.storyPage(
 					if (numericProjectId != null) {
 						model.putAll(call.kudosPanelModel(storyKudosRepository, numericProjectId, isPublished, model))
 						model["matureWarningSetting"] = storyMatureWarningRepository.isOn(numericProjectId)
+						// Its own key: plainPage would drop this dashboard page's own header and footer.
+						model["plainPageSetting"] = storyPlainPageRepository.isPlain(numericProjectId)
 					}
 				} else {
 					model["sharedBy"] = localizedMsg(
@@ -355,6 +359,31 @@ fun Route.storyPage(
 					)
 				)
 				call.respond(MustacheContent("partials/story-mature-warning.mustache", model))
+			}
+
+			// Little Dragon build: the published story without the site header bar and footer.
+			hx.post("/plain-page") {
+				val session = call.sessions.requireUser()
+				val project = call.parameters["projectName"]
+					?.takeIf { it.isNotBlank() }
+					?.let { projectsRepository.findProjectByUrlSegment(session.userId, it) }
+				val numericProjectId = project?.let {
+					projectsRepository.findProjectRowId(session.userId, ProjectId(it.uuid))
+				}
+				if (project == null || numericProjectId == null) {
+					call.respond(HttpStatusCode.NotFound)
+					return@post
+				}
+
+				storyPlainPageRepository.setPlain(numericProjectId, call.receiveParameters()["plain"] == "true")
+
+				val model = call.withDefaults(
+					mapOf(
+						"projectNameForUrl" to ProjectName.projectSegment(project.name, project.uuid),
+						"plainPageSetting" to storyPlainPageRepository.isPlain(numericProjectId),
+					)
+				)
+				call.respond(MustacheContent("partials/story-plain-page.mustache", model))
 			}
 
 			hx.get("/share-dialog") {

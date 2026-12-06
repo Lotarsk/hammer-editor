@@ -84,6 +84,9 @@
 	{{/page_head_scripts}}
 </head>
 <body>
+{{! Custom build: a story the author set to a plain page drops the site header bar (and the dev
+    banner in it). Everything else here, the scripts included, stays. }}
+{{^plainPage}}
 <header class="site-header">
 	{{#isDev}}
 		<div class="dev-banner" aria-hidden="true">
@@ -169,12 +172,15 @@
 		</nav>
 	</div>
 </header>
+{{/plainPage}}
 <div class="nav-overlay" id="nav-overlay"></div>
 <script>
 	(function () {
 		const toggle = document.querySelector('.nav-toggle');
 		const nav = document.getElementById('header-nav');
 		const overlay = document.getElementById('nav-overlay');
+		// A plain page has no header bar, so nothing here to wire.
+		if (!toggle || !nav) return;
 
 		function closeMenu() {
 			toggle.setAttribute('aria-expanded', 'false');

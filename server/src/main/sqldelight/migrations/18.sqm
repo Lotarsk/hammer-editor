@@ -1,0 +1,7 @@
+-- Migration 18 -> 19: the per-story "plain page" choice for the public page (Little Dragon build).
+-- Mirrors StoryPlainPage.sq for already-deployed databases.
+
+CREATE TABLE story_plain_page (
+    project_id BIGINT NOT NULL PRIMARY KEY,
+    FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE
+);

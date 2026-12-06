@@ -23,6 +23,7 @@ import com.darkrockstudios.apps.hammer.project.ServerProjectDataRepository
 import com.darkrockstudios.apps.hammer.project.access.ProjectAccessRepository
 import com.darkrockstudios.apps.hammer.project.access.PublicProjectResult
 import com.darkrockstudios.apps.hammer.projects.ProjectsRepository
+import com.darkrockstudios.apps.hammer.story.StoryPlainPageRepository
 import com.darkrockstudios.apps.hammer.story.StoryImageLinks
 import com.darkrockstudios.apps.hammer.story.StoryImageService
 import com.darkrockstudios.apps.hammer.story.StoryImageSigner
@@ -61,6 +62,7 @@ fun Route.publicStoryPage(
 	serverConfig: ServerConfig,
 	matureWarningGate: MatureWarningGate,
 	clock: Clock,
+	storyPlainPageRepository: StoryPlainPageRepository,
 ) {
 	route("/a/{penName}/{projectName}") {
 		get {
@@ -87,6 +89,9 @@ fun Route.publicStoryPage(
 
 			val penNameForUrl = lookup.penNameSegment
 			val projectNameForUrl = lookup.projectSegment
+			// Little Dragon build: the author may show this story without the site header and footer.
+			val plainPage = result !is PublicProjectResult.NotFound &&
+				storyPlainPageRepository.isPlain(lookup.gatedOwnerId, lookup.gatedProjectUuid)
 
 			// A story marked as mature is answered with the age warning, before the password form and
 			// instead of the story, until this reader has accepted it. An old link carrying a share
@@ -99,6 +104,7 @@ fun Route.publicStoryPage(
 					lookup = lookup,
 					page = requestedPage(pageParam),
 					indexable = result is PublicProjectResult.Success && result.isPublic && account.community_member,
+					plainPage = plainPage,
 				)
 				return@get
 			}
@@ -115,6 +121,7 @@ fun Route.publicStoryPage(
 						projectNameForUrl,
 						error = password != null,
 						page = requestedPage(pageParam),
+						plainPage = plainPage,
 					)
 				}
 
@@ -133,7 +140,7 @@ fun Route.publicStoryPage(
 					// Shares of one story have the same URL, so a reader with one open asks for the
 					// form to enter another's password.
 					if (!resolved.isPublic && call.request.queryParameters[UNLOCK_PARAM] != null) {
-						call.respondPasswordForm(penNameForUrl, projectNameForUrl, error = false, page = null)
+						call.respondPasswordForm(penNameForUrl, projectNameForUrl, error = false, page = null, plainPage = plainPage)
 						return@get
 					}
 
@@ -188,6 +195,8 @@ fun Route.publicStoryPage(
 							"authorPenNameUrl" to ProjectName.penNameForUrl(resolved.penName),
 						)
 					)
+					// In the page shell, so it is part of the page's validator.
+					if (plainPage) model["plainPage"] = true
 					if (resolved.isPublic) {
 						model["kudosFragmentUrl"] = "$storyUrl/kudos"
 					} else {
@@ -422,6 +431,7 @@ fun Route.publicStoryPage(
 					lookup.projectSegment,
 					error = password != null,
 					page = page,
+					plainPage = storyPlainPageRepository.isPlain(lookup.gatedOwnerId, lookup.gatedProjectUuid),
 				)
 
 				is PublicProjectResult.Success -> {
@@ -495,6 +505,7 @@ private suspend fun ApplicationCall.respondPasswordForm(
 	projectName: String,
 	error: Boolean,
 	page: Int?,
+	plainPage: Boolean = false,
 ) {
 	// Password-protected stories are private shares — never index them.
 	applyRobotsTag(indexable = false)
@@ -508,6 +519,7 @@ private suspend fun ApplicationCall.respondPasswordForm(
 		)
 	)
 	page?.let { model["requestedPage"] = it }
+	if (plainPage) model["plainPage"] = true
 	respond(MustacheContent("password-form.mustache", model))
 }
 
@@ -520,6 +532,7 @@ private suspend fun ApplicationCall.respondAgeWarning(
 	lookup: StoryLookup,
 	page: Int?,
 	indexable: Boolean,
+	plainPage: Boolean = false,
 ) {
 	applyRobotsTag(indexable = indexable)
 	response.header(HttpHeaders.CacheControl, "no-store")
@@ -539,5 +552,6 @@ private suspend fun ApplicationCall.respondAgeWarning(
 		)
 	)
 	page?.let { model["requestedPage"] = it }
+	if (plainPage) model["plainPage"] = true
 	respond(MustacheContent("story-age-warning.mustache", model))
 }

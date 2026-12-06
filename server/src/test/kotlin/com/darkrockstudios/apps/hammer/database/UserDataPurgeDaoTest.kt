@@ -129,6 +129,28 @@ class UserDataPurgeDaoTest : BaseTest() {
 	}
 
 	@Test
+	fun `purgeUserData - deletes the plain page setting on the account's stories only`() = runTest {
+		val owner = accountDao.createAccount("purge-plain@example.com", "hash", "secret", isAdmin = false)
+		val other = accountDao.createAccount("keep-plain@example.com", "hash", "secret", isAdmin = false)
+		val projectDao = ProjectDao(db)
+		val ownedId = ProjectId.randomUUID()
+		val otherId = ProjectId.randomUUID()
+		projectDao.createProject(OwnerId.unchecked(owner), ownedId, "Owned")
+		projectDao.createProject(OwnerId.unchecked(other), otherId, "Other's")
+		val ownedRow = projectDao.getProjectId(OwnerId.unchecked(owner), ownedId)
+		val otherRow = projectDao.getProjectId(OwnerId.unchecked(other), otherId)
+
+		val plain = db.serverDatabase.storyPlainPageQueries
+		plain.setPlain(ownedRow)
+		plain.setPlain(otherRow)
+		accountDao.markDeleted(owner, Clock.System.now())
+
+		assertTrue(purgeDao.purgeUserData(owner))
+		assertFalse(plain.isPlain(ownedRow).executeAsOne())
+		assertTrue(plain.isPlain(otherRow).executeAsOne())
+	}
+
+	@Test
 	fun `purgeUserData - refuses an account that is not soft-deleted`() = runTest {
 		val userId = accountDao.createAccount("keep-me@example.com", "hash", "secret", isAdmin = false)
 
