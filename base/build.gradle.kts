@@ -1,4 +1,5 @@
 import com.darkrockstudios.build.distributionChannel
+import com.darkrockstudios.build.ldVersion
 import com.darkrockstudios.build.packageFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -80,7 +81,7 @@ buildConfig {
 	className("BuildMetadata")
 	useKotlinOutput { internalVisibility = false }
 
-	buildConfigField("String", "APP_VERSION", "\"${libs.versions.app.get()}\"")
+	buildConfigField("String", "APP_VERSION", "\"${ldVersion(libs.versions.app.get(), libs.versions.ld.get())}\"")
 	buildConfigField("String", "DATA_VERSION", "\"${libs.versions.data.version.get()}\"")
 
 	buildConfigField("String", "CHANNEL", "\"${project.distributionChannel().token}\"")

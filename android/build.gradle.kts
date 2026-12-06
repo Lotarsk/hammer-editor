@@ -1,4 +1,5 @@
 import com.darkrockstudios.build.getVersionCode
+import com.darkrockstudios.build.ldVersion
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // Mirrors the F-Droid detection in settings.gradle.kts. F-Droid builds may declare
@@ -77,7 +78,7 @@ android {
 		minSdk = libs.versions.android.sdk.min.get().toInt()
 		targetSdk = libs.versions.android.sdk.target.get().toInt()
 		versionCode = getVersionCode(libs.versions.app.get())
-		versionName = libs.versions.app.get()
+		versionName = ldVersion(libs.versions.app.get(), libs.versions.ld.get())
 
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 		vectorDrawables {

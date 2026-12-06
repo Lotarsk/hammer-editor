@@ -4,6 +4,7 @@ import com.darkrockstudios.apps.hammer.base.BuildMetadata
 import com.darkrockstudios.apps.hammer.common.data.versioncheck.GithubReleaseInfo
 import com.darkrockstudios.apps.hammer.common.data.versioncheck.VersionCheckDatasource
 import com.darkrockstudios.apps.hammer.common.data.versioncheck.VersionCheckRepository
+import com.darkrockstudios.apps.hammer.common.util.isNewVersionAvailable
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -21,7 +22,7 @@ class VersionCheckRepositoryTest {
 	)
 
 	@Test
-	fun `checkForUpdate flags new version when tag differs from current`() = runTest {
+	fun `checkForUpdate never offers an upstream release to a Little Dragon build`() = runTest {
 		val dataSource = mockk<VersionCheckDatasource>()
 		coEvery { dataSource.fetchLatestRelease() } returns release("v99.0.0")
 		val repo = VersionCheckRepository(dataSource)
@@ -29,7 +30,17 @@ class VersionCheckRepositoryTest {
 		val result = repo.checkForUpdate()
 
 		assertEquals("v99.0.0", result.latestRelease?.tagName)
-		assertTrue(result.isNewVersionAvailable)
+		assertTrue(BuildMetadata.APP_VERSION.contains(".LD."), BuildMetadata.APP_VERSION)
+		assertFalse(result.isNewVersionAvailable)
+	}
+
+	@Test
+	fun `isNewVersionAvailable flags a different tag for an upstream build only`() {
+		assertTrue(isNewVersionAvailable("v99.0.0", curVersion = "v4.0.0"))
+		assertFalse(isNewVersionAvailable("v4.0.0", curVersion = "v4.0.0"))
+		assertFalse(isNewVersionAvailable("v99.0.0", curVersion = "v4.0.0-dev"))
+		assertFalse(isNewVersionAvailable("v99.0.0", curVersion = "v4.LD.1"))
+		assertFalse(isNewVersionAvailable("v99.0.0", curVersion = "v4.LD.1-dev"))
 	}
 
 	@Test
