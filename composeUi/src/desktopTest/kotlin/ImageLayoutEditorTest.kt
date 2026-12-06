@@ -1,4 +1,4 @@
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.darkrockstudios.apps.hammer.common.compose.markdown.HammerMarkdownConfiguration
 import com.darkrockstudios.apps.hammer.common.compose.markdowneditor.applyImageLayouts
 import com.darkrockstudios.apps.hammer.common.compose.markdowneditor.imageAtCursor
@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.awt.image.BufferedImage
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -28,7 +29,11 @@ import kotlin.test.assertTrue
 
 class ImageLayoutEditorTest {
 
-	private val provider = InMemoryImageProvider().apply { put("hammer://image/12", ImageBitmap(4, 3)) }
+	// Built from an AWT image: these tests run no composition, so Compose has no graphics registered
+	// for ImageBitmap(width, height).
+	private val provider = InMemoryImageProvider().apply {
+		put("hammer://image/12", BufferedImage(4, 3, BufferedImage.TYPE_INT_ARGB).toComposeImageBitmap())
+	}
 
 	private fun TestScope.newEditor(markdown: String): MarkdownExtension {
 		val state = TextEditorState(scope = this, measurer = mockk(relaxed = true))
