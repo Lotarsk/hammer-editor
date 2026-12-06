@@ -1,0 +1,20 @@
+-- A row here means the author chose to show the published story as one continuous text split
+-- into pages, instead of the default one chapter per page.
+CREATE TABLE story_continuous_pages (
+    project_id BIGINT NOT NULL PRIMARY KEY,
+    FOREIGN KEY(project_id) REFERENCES project(id) ON DELETE CASCADE
+);
+
+isContinuous:
+SELECT EXISTS(SELECT 1 FROM story_continuous_pages WHERE project_id = :projectId);
+
+setContinuous:
+INSERT INTO story_continuous_pages(project_id) VALUES (:projectId)
+ON CONFLICT (project_id) DO NOTHING;
+
+clearContinuous:
+DELETE FROM story_continuous_pages WHERE project_id = :projectId;
+
+deleteAllForUser:
+DELETE FROM story_continuous_pages
+WHERE project_id IN (SELECT id FROM project WHERE user_id = :userId);

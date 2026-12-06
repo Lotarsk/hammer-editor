@@ -1,0 +1,46 @@
+{{! One chapter of the chapter reader and its chapter-to-chapter nav, from addReaderModel. Shared by
+    the author's reader and the published story page. }}
+{{^isCover}}
+<article class="story-content reader-chapter"{{#storyLanguage}} lang="{{storyLanguage}}"{{/storyLanguage}}>
+	<header class="reader-chapter__header">
+		<span class="reader-chapter__eyebrow">{{chapterRoman}} &middot; {{chapterSceneCount}}</span>
+		<h1 class="reader-chapter__title">{{chapterTitle}}</h1>
+	</header>
+
+	{{#scenes}}
+		<section class="reader-scene" id="scene-{{id}}">
+			<h2 class="reader-scene__heading">
+				<span class="reader-scene__marker">{{marker}}</span>
+				<span class="reader-scene__name">{{name}}</span>
+			</h2>
+			{{#hasProse}}{{{html}}}{{/hasProse}}
+		</section>
+	{{/scenes}}
+
+	{{^hasScenes}}
+		<p class="story-empty">{{msg.story_read_empty_chapter}}</p>
+	{{/hasScenes}}
+</article>
+{{/isCover}}
+
+<nav class="reader-nav">
+	{{#hasPrev}}
+		<a href="{{prevUrl}}" class="reader-nav__link reader-nav__link--prev" rel="prev" data-reader-prev>
+			<i class="fas fa-arrow-left" aria-hidden="true"></i>
+			{{prevLabel}}
+		</a>
+	{{/hasPrev}}
+	{{^hasPrev}}<span></span>{{/hasPrev}}
+	{{#hasNext}}
+		<a href="{{nextUrl}}" class="reader-nav__link reader-nav__link--next" rel="next" data-reader-next>
+			{{msg.story_read_next}}
+			<i class="fas fa-arrow-right" aria-hidden="true"></i>
+		</a>
+	{{/hasNext}}
+	{{^hasNext}}
+		<span class="reader-nav__end">
+			<span aria-hidden="true">&#10086;</span>
+			{{msg.story_read_end}}
+		</span>
+	{{/hasNext}}
+</nav>

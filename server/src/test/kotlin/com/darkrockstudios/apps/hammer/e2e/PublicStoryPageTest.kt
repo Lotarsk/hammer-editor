@@ -44,6 +44,13 @@ class PublicStoryPageTest : EndToEndTest() {
 
 	private fun pagePath(page: Int): String = route("a/$penName/$segment?page=$page")
 
+	private fun chapterPath(chapter: Int): String = route("a/$penName/$segment?chapter=$chapter")
+
+	/** The author's choice of one continuous text cut into pages, over the default chapter per page. */
+	private fun setContinuous() {
+		database().serverDatabase.storyContinuousPagesQueries.setContinuous(projectRowId())
+	}
+
 	/**
 	 * A browser that keeps cookies: a `?p=` link unlocks the share into its share cookie and
 	 * redirects to the clean URL, which it then opens with that cookie.
@@ -214,14 +221,28 @@ class PublicStoryPageTest : EndToEndTest() {
 	}
 
 	@Test
-	fun `a published story is cached to disk`(): Unit = runBlocking {
+	fun `a published story in continuous pages is cached to disk`(): Unit = runBlocking {
 		doStartServer()
 		seedStory()
 		grantAccess(password = null)
+		setContinuous()
 
 		client().get(storyPath())
 
 		assertEquals(1, cachedFiles(DiskCache.STORY_HTML).size, "a public render should be cached")
+	}
+
+	@Test
+	fun `a chapter page is rendered fresh and leaves nothing on disk`(): Unit = runBlocking {
+		doStartServer()
+		seedStory()
+		grantAccess(password = null)
+
+		val response = client().get(storyPath())
+
+		assertEquals(HttpStatusCode.OK, response.status)
+		assertTrue(response.bodyAsText().contains("test content 1"))
+		assertEquals(emptyList(), cachedFiles(DiskCache.STORY_HTML), "only the continuous layout is disk cached")
 	}
 
 	@Test
@@ -371,18 +392,38 @@ class PublicStoryPageTest : EndToEndTest() {
 		)
 		assertTrue(body.contains(projectNameText))
 		assertFalse(body.contains("test content 1"), "the cover page holds no prose")
-		assertTrue(body.contains("""href="/a/$penName/$segment?page=1""""), "a link starts the prose")
+		assertTrue(body.contains("""href="/a/$penName/$segment?chapter=1""""), "a link starts the prose")
 		assertFalse(body.contains("story-kudos-slot"), "kudos wait for the end of the story, not its cover")
 		assertFalse(body.contains("reader-prefs.js"), "the cover has no reading controls to set up")
 		assertTrue(body.contains("story-read-logic.js"), "the reader-count beacon still needs its storage helper")
 	}
 
 	@Test
-	fun `with a cover the first page of prose leads back to it`(): Unit = runBlocking {
+	fun `with a cover the first chapter leads back to it`(): Unit = runBlocking {
 		doStartServer()
 		seedStory()
 		grantAccess(password = null)
 		seedCover()
+
+		val body = client().get(chapterPath(1)).bodyAsText().unescaped()
+
+		assertTrue(body.contains("test content 1"), body)
+		assertFalse(body.contains("reader-cover__image"), "the cover has its own page")
+		assertTrue(
+			Regex("""<a href="/a/$penName/$segment" class="reader-nav__link reader-nav__link--prev" rel="prev" data-reader-prev>\s*<i[^>]*></i>\s*Cover""")
+				.containsMatchIn(body),
+			body,
+		)
+		assertTrue(Regex("""<link rel="canonical" href="[^"]*/a/$penName/$segment\?chapter=1">""").containsMatchIn(body))
+	}
+
+	@Test
+	fun `in continuous pages with a cover the first page of prose leads back to it`(): Unit = runBlocking {
+		doStartServer()
+		seedStory()
+		grantAccess(password = null)
+		seedCover()
+		setContinuous()
 
 		val body = client().get(pagePath(1)).bodyAsText().unescaped()
 
@@ -393,11 +434,29 @@ class PublicStoryPageTest : EndToEndTest() {
 	}
 
 	@Test
-	fun `a private share links between the cover and the prose without its password`(): Unit = runBlocking {
+	fun `a private share links between the cover and the first chapter without its password`(): Unit = runBlocking {
 		doStartServer()
 		seedStory()
 		grantAccess(password = "secret")
 		seedCover()
+		val browser = reader()
+
+		val cover = browser.get(storyPath(password = "secret")).bodyAsText().unescaped()
+		assertTrue(cover.contains("""href="/a/$penName/$segment?chapter=1""""), cover)
+		assertFalse(cover.contains("p=secret"), cover)
+
+		val first = browser.get(chapterPath(1)).bodyAsText().unescaped()
+		assertTrue(first.contains("""<a href="/a/$penName/$segment" class="reader-nav__link reader-nav__link--prev""""), first)
+		assertFalse(first.contains("p=secret"), first)
+	}
+
+	@Test
+	fun `in continuous pages a private share's links never carry its password`(): Unit = runBlocking {
+		doStartServer()
+		seedStory()
+		grantAccess(password = "secret")
+		seedCover()
+		setContinuous()
 		val browser = reader()
 
 		val cover = browser.get(storyPath(password = "secret")).bodyAsText().unescaped()
@@ -417,7 +476,7 @@ class PublicStoryPageTest : EndToEndTest() {
 		seedCover()
 
 		val cover = assertNotNull(client().get(storyPath()).headers[HttpHeaders.ETag])
-		val first = assertNotNull(client().get(pagePath(1)).headers[HttpHeaders.ETag])
+		val first = assertNotNull(client().get(chapterPath(1)).headers[HttpHeaders.ETag])
 
 		assertNotEquals(cover, first)
 	}
@@ -437,11 +496,12 @@ class PublicStoryPageTest : EndToEndTest() {
 	}
 
 	@Test
-	fun `a one-page story with a cover links back to it without a page count`(): Unit = runBlocking {
+	fun `a one-page story in continuous pages with a cover links back to it without a page count`(): Unit = runBlocking {
 		doStartServer()
 		seedStory()
 		grantAccess(password = null)
 		seedCover()
+		setContinuous()
 
 		val body = client().get(pagePath(1)).bodyAsText()
 

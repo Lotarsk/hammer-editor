@@ -660,6 +660,132 @@ class StoryRendererServiceTest {
 		assertTrue(html.contains("""<img src="hammer://image/7" alt="Map" />"""), html)
 	}
 
+	// Chapters of a prepared (published or shared) story
+
+	/** Part One holds Arrival and The Inn; Epilogue stands alone. */
+	private fun twoChapters() = listOf(
+		createScene(id = 1, name = "Part One", content = "", order = 0, sceneType = ApiSceneType.Group),
+		createScene(id = 2, name = "Arrival", content = "one two three", order = 0, path = listOf(0, 1)),
+		createScene(id = 3, name = "The Inn", content = "four five", order = 1, path = listOf(0, 1)),
+		createScene(id = 4, name = "Epilogue", content = "six seven eight nine", order = 1),
+	)
+
+	@Test
+	fun `prepared chapters - a whole story reads like the author's reader, with its totals`() = runTest {
+		setupMocksForScenes(twoChapters())
+
+		val prepared = service.prepareExport(owner, projectId)!!
+		val result = service.renderChapter(prepared, chapterNumber = 1)
+
+		assertIs<StoryResult.Success<SharedChapterRender>>(result)
+		val author = service.renderChapter(owner, projectId, chapterNumber = 1)
+		assertIs<StoryResult.Success<ChapterRender>>(author)
+		assertEquals(author.value, result.value.render)
+		assertEquals(3, result.value.sceneCount)
+		assertEquals(9, result.value.totalWordCount)
+	}
+
+	@Test
+	fun `prepared chapters - a limited share shows only its scenes`() = runTest {
+		setupMocksForScenes(twoChapters())
+
+		val prepared = service.prepareExport(owner, projectId, setOf(3, 4))!!
+		val result = service.renderChapter(prepared, chapterNumber = 1)
+
+		assertIs<StoryResult.Success<SharedChapterRender>>(result)
+		val render = result.value.render
+		assertEquals(
+			listOf(
+				StoryChapter(number = 1, title = "Part One", sceneCount = 1),
+				StoryChapter(number = 2, title = "Epilogue", sceneCount = 1),
+			),
+			render.chapters,
+		)
+		assertEquals(listOf(3), render.scenes.map { it.id })
+		assertEquals(2, result.value.sceneCount)
+		assertEquals(6, result.value.totalWordCount)
+	}
+
+	@Test
+	fun `prepared chapters - a chapter with no shared scene drops out and the rest renumber`() = runTest {
+		setupMocksForScenes(twoChapters())
+
+		val prepared = service.prepareExport(owner, projectId, setOf(4))!!
+		val result = service.renderChapter(prepared, chapterNumber = 1)
+
+		assertIs<StoryResult.Success<SharedChapterRender>>(result)
+		assertEquals(listOf(StoryChapter(number = 1, title = "Epilogue", sceneCount = 1)), result.value.render.chapters)
+		assertTrue(result.value.render.scenes.single().html.contains("six seven"))
+	}
+
+	@Test
+	fun `prepared chapters - a limited share never reads a scene it does not show`() = runTest {
+		setupMocksForScenes(twoChapters())
+
+		val prepared = service.prepareExport(owner, projectId, setOf(3))!!
+		service.renderChapter(prepared, chapterNumber = 1)
+		service.chapterForPage(prepared, page = 1)
+
+		coVerify(exactly = 0) {
+			datasource.loadEntity(owner, projectDef, 2, ApiProjectEntity.Type.SCENE, ApiProjectEntity.SceneEntity.serializer())
+		}
+		coVerify(exactly = 0) {
+			datasource.loadEntity(owner, projectDef, 4, ApiProjectEntity.Type.SCENE, ApiProjectEntity.SceneEntity.serializer())
+		}
+	}
+
+	@Test
+	fun `prepared chapters - a story with no chapters renders none`() = runTest {
+		setupMocksForScenes(emptyList())
+
+		val prepared = service.prepareExport(owner, projectId)!!
+		val result = service.renderChapter(prepared, chapterNumber = 1)
+
+		assertIs<StoryResult.Success<SharedChapterRender>>(result)
+		assertNull(result.value.render.chapter)
+		assertEquals(0, result.value.totalWordCount)
+	}
+
+	@Test
+	fun `page to chapter - a page maps to the chapter holding its first scene`() = runTest {
+		setupMocksForScenes(twoChapters())
+		val prepared = service.prepareExport(owner, projectId)!!
+
+		// Pages of at most 3 words: [Arrival], [The Inn], [Epilogue].
+		suspend fun chapterOf(page: Int): Int {
+			val result = service.chapterForPage(prepared, page, wordsPerPage = 3)
+			assertIs<StoryResult.Success<Int>>(result)
+			return result.value
+		}
+		assertEquals(1, chapterOf(1))
+		assertEquals(1, chapterOf(2))
+		assertEquals(2, chapterOf(3))
+		assertEquals(2, chapterOf(99), "out of range pages are coerced")
+		assertEquals(1, chapterOf(0))
+	}
+
+	@Test
+	fun `page to chapter - a limited share counts only its own pages and chapters`() = runTest {
+		setupMocksForScenes(twoChapters())
+		val prepared = service.prepareExport(owner, projectId, setOf(3, 4))!!
+
+		val result = service.chapterForPage(prepared, page = 2, wordsPerPage = 3)
+
+		assertIs<StoryResult.Success<Int>>(result)
+		assertEquals(2, result.value)
+	}
+
+	@Test
+	fun `page to chapter - an empty story maps to the first chapter`() = runTest {
+		setupMocksForScenes(emptyList())
+		val prepared = service.prepareExport(owner, projectId)!!
+
+		val result = service.chapterForPage(prepared, page = 3)
+
+		assertIs<StoryResult.Success<Int>>(result)
+		assertEquals(1, result.value)
+	}
+
 	@Test
 	fun `a cancelled read propagates instead of becoming an error`() = runTest {
 		coEvery { datasource.getProject(owner, projectId) } returns projectDef

@@ -529,7 +529,7 @@ class PublicStoryMatureWarningTest : WebEndToEndTest() {
 		grantAccess(password = sharePassword)
 		setMature()
 
-		val first = client().get(storyPath("?page=1")).page()
+		val first = client().get(storyPath("?chapter=1")).page()
 		assertTrue(isWarning(first), first)
 		assertFalse(first.contains("name=\"password\""), "the password form comes second")
 
@@ -537,18 +537,18 @@ class PublicStoryMatureWarningTest : WebEndToEndTest() {
 			install(HttpCookies)
 			followRedirects = false
 		}.use { reader ->
-			assertEquals(HttpStatusCode.SeeOther, reader.acceptWarning("page=1").status)
-			val form = reader.get(storyPath("?page=1")).page()
+			assertEquals(HttpStatusCode.SeeOther, reader.acceptWarning("chapter=1").status)
+			val form = reader.get(storyPath("?chapter=1")).page()
 			assertFalse(isWarning(form))
 			assertTrue(form.contains("name=\"password\""), form)
 
 			val unlocked = reader.post(storyPath()) {
 				header("HX-Request", "true")
 				contentType(ContentType.Application.FormUrlEncoded)
-				setBody("password=$sharePassword&page=1")
+				setBody("password=$sharePassword&chapter=1")
 			}
-			assertEquals("/a/$penName/$segment?page=1", unlocked.headers["HX-Redirect"])
-			val story = reader.get(storyPath("?page=1")).page()
+			assertEquals("/a/$penName/$segment?chapter=1", unlocked.headers["HX-Redirect"])
+			val story = reader.get(storyPath("?chapter=1")).page()
 			assertTrue(story.contains(proseText), story)
 		}
 	}

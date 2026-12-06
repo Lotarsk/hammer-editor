@@ -1,0 +1,37 @@
+{{! The chapter reader's table of contents, opened by story-read.js. Shared by the author's reader
+    and the published story page. }}
+<dialog class="reader-toc" id="reader-toc" aria-labelledby="reader-toc-title">
+	<div class="reader-toc__header">
+		<h2 class="reader-toc__title" id="reader-toc-title">{{msg.story_read_contents}}</h2>
+		<button type="button" class="reader-tool" data-reader-action="close-contents"
+				aria-label="{{msg.story_read_close}}" title="{{msg.story_read_close}}">
+			<i class="fas fa-xmark" aria-hidden="true"></i>
+		</button>
+	</div>
+	<ol class="reader-toc__list">
+		{{#hasCoverEntry}}
+			<li class="reader-toc__item{{#coverIsCurrent}} reader-toc__item--current{{/coverIsCurrent}}">
+				<a href="{{coverUrl}}" class="reader-toc__chapter"{{#coverIsCurrent}} aria-current="page"{{/coverIsCurrent}}>
+					<span class="reader-toc__roman" aria-hidden="true">&#10086;</span>
+					<span class="reader-toc__name">{{coverLabel}}</span>
+				</a>
+			</li>
+		{{/hasCoverEntry}}
+		{{#toc}}
+			<li class="reader-toc__item{{#isCurrent}} reader-toc__item--current{{/isCurrent}}">
+				<a href="{{url}}" class="reader-toc__chapter"{{#isCurrent}} aria-current="page"{{/isCurrent}}>
+					<span class="reader-toc__roman">{{roman}}</span>
+					<span class="reader-toc__name">{{title}}</span>
+					<span class="reader-toc__count">{{sceneCount}}</span>
+				</a>
+				{{#isCurrent}}
+					<ol class="reader-toc__scenes">
+						{{#scenes}}
+							<li><a href="#scene-{{id}}" class="reader-toc__scene" data-reader-scene-link>{{name}}</a></li>
+						{{/scenes}}
+					</ol>
+				{{/isCurrent}}
+			</li>
+		{{/toc}}
+	</ol>
+</dialog>

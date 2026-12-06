@@ -88,6 +88,10 @@ class PublicStoryPlainPageTest : WebEndToEndTest() {
 	private fun isPlain(): Boolean =
 		database().serverDatabase.storyPlainPageQueries.isPlain(projectRowId()).executeAsOne()
 
+	private fun setContinuous() {
+		database().serverDatabase.storyContinuousPagesQueries.setContinuous(projectRowId())
+	}
+
 	private fun setPlain() {
 		database().serverDatabase.storyPlainPageQueries.setPlain(projectRowId())
 	}
@@ -125,10 +129,27 @@ class PublicStoryPlainPageTest : WebEndToEndTest() {
 	// The published page
 
 	@Test
-	fun `a story page drops the site header and footer and keeps everything else`(): Unit = runBlocking {
+	fun `a chapter page drops the site header and footer and keeps everything else`(): Unit = runBlocking {
 		doStartServer()
 		seedStory()
 		grantAccess(password = null)
+
+		val full = client().get(storyPath("?chapter=2")).page()
+		setPlain()
+		val plain = client().get(storyPath("?chapter=2")).page()
+
+		assertPlainVersionOf(full, plain)
+		assertTrue(plain.contains("Years later"), plain)
+		assertTrue(plain.contains("public-story-footer"), "Written with Hammer stays")
+		assertTrue(plain.contains("reader-toc"), "the chapter tools stay")
+	}
+
+	@Test
+	fun `a continuous page drops the site header and footer and keeps everything else`(): Unit = runBlocking {
+		doStartServer()
+		seedStory()
+		grantAccess(password = null)
+		setContinuous()
 
 		val full = client().get(storyPath("?page=1")).page()
 		setPlain()

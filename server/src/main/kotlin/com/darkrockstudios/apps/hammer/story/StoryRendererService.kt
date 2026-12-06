@@ -386,32 +386,96 @@ class StoryRendererService(
 	suspend fun renderChapter(owner: OwnerId, projectId: ProjectId, chapterNumber: Int): StoryResult<ChapterRender> =
 		readProject(owner, projectId) { projectDef ->
 			val loaded = loadAllScenes(owner, projectDef)
-			val chapters = collectChapters(loaded.scenes)
-			val entries = chapterEntries(chapters)
-			if (chapters.isEmpty()) {
-				return@readProject ChapterRender(
-					projectDef.name,
-					entries,
-					chapter = null,
-					scenes = emptyList(),
-					loaded.complete,
-				)
-			}
-
-			val index = chapterNumber.coerceIn(1, chapters.size) - 1
-			val scenes = chapters[index].scenes.map { scene ->
-				ChapterScene(
-					id = scene.id,
-					name = scene.name,
-					html = if (scene.content.isBlank()) {
-						""
-					} else {
-						markdownRenderer.markdownToSafeHtml(scene.content, preserveLineBreaks = true, images = true)
-					},
-				)
-			}
-			ChapterRender(projectDef.name, entries, entries[index], scenes, loaded.complete)
+			chapterRender(projectDef.name, collectChapters(loaded.scenes), chapterNumber, loaded.complete)
 		}
+
+	/**
+	 * As [renderChapter], reusing a [PreparedExport] the caller already resolved, for the public
+	 * page. A scene-limited share reads only its preloaded scenes and shows only the shared ones:
+	 * a chapter none of whose scenes is shared drops out, and the rest renumber. Unlike the
+	 * author's reader this also counts the shown scenes' words, for the page's reading-time header.
+	 */
+	suspend fun renderChapter(prepared: PreparedExport, chapterNumber: Int): StoryResult<SharedChapterRender> =
+		readSafely {
+			val shown = preparedChapters(prepared)
+			val shownScenes = shown.chapters.flatMap { it.scenes }
+			SharedChapterRender(
+				render = chapterRender(prepared.projectDef.name, shown.chapters, chapterNumber, shown.complete),
+				sceneCount = shownScenes.size,
+				totalWordCount = shownScenes.sumOf { countWords(it.content) },
+			)
+		}
+
+	/**
+	 * The chapter (1-based, as [renderChapter] numbers them for [prepared]) holding the first scene
+	 * of page [page] of the size-based layout [renderStoryAsHtmlPaginated] produces, so an old
+	 * `?page=N` link lands where its reader left off. Out-of-range pages are coerced; a story with
+	 * no scenes maps to chapter 1.
+	 */
+	suspend fun chapterForPage(
+		prepared: PreparedExport,
+		page: Int,
+		wordsPerPage: Int = DEFAULT_WORDS_PER_PAGE,
+	): StoryResult<Int> = readSafely {
+		val chapters = preparedChapters(prepared).chapters
+		val processed = chapters.flatMap { it.scenes }.map { scene ->
+			ProcessedScene(scene = scene, wordCount = countWords(scene.content), markdown = scene.content)
+		}
+		val pages = paginateScenes(processed, wordsPerPage)
+		if (pages.isEmpty()) return@readSafely 1
+		val firstSceneId = pages[page.coerceIn(1, pages.size) - 1].first().scene.id
+		chapters.indexOfFirst { chapter -> chapter.scenes.any { it.id == firstSceneId } } + 1
+	}
+
+	/**
+	 * [prepared]'s chapters as its reader sees them: the scenes it preloaded, or every scene of a
+	 * whole-story export, with a limited share narrowed to its shared scenes. The scene order is
+	 * the one [renderPaginated] walks, so pages and chapters agree.
+	 */
+	private suspend fun preparedChapters(prepared: PreparedExport): ShownChapters {
+		val loaded = prepared.scenes?.let { PreloadedScenes(it, prepared.scenesComplete) }
+			?: loadAllScenes(prepared.owner, prepared.projectDef)
+		val chapters = collectChapters(loaded.scenes)
+		val filter = prepared.sceneFilter ?: return ShownChapters(chapters, loaded.complete)
+		val shown = chapters.mapNotNull { chapter ->
+			chapter.scenes.filter { it.id in filter }
+				.takeIf { it.isNotEmpty() }
+				?.let { TreeChapter(chapter.top, it) }
+		}
+		return ShownChapters(shown, loaded.complete)
+	}
+
+	private class ShownChapters(
+		val chapters: List<TreeChapter<ApiProjectEntity.SceneEntity>>,
+		val complete: Boolean,
+	)
+
+	/** Chapter [chapterNumber] of [chapters] (coerced into range), rendered one scene at a time. */
+	private fun chapterRender(
+		projectName: String,
+		chapters: List<TreeChapter<ApiProjectEntity.SceneEntity>>,
+		chapterNumber: Int,
+		complete: Boolean,
+	): ChapterRender {
+		val entries = chapterEntries(chapters)
+		if (chapters.isEmpty()) {
+			return ChapterRender(projectName, entries, chapter = null, scenes = emptyList(), complete)
+		}
+
+		val index = chapterNumber.coerceIn(1, chapters.size) - 1
+		val scenes = chapters[index].scenes.map { scene ->
+			ChapterScene(
+				id = scene.id,
+				name = scene.name,
+				html = if (scene.content.isBlank()) {
+					""
+				} else {
+					markdownRenderer.markdownToSafeHtml(scene.content, preserveLineBreaks = true, images = true)
+				},
+			)
+		}
+		return ChapterRender(projectName, entries, entries[index], scenes, complete)
+	}
 
 	private fun paginateScenes(
 		scenes: List<ProcessedScene>,
@@ -618,6 +682,19 @@ data class ChapterRender(
 	val complete: Boolean,
 )
 
+
+/**
+ * A chapter of a published or shared story, with the totals of everything the reader may see:
+ * for a scene-limited share, only its shared scenes.
+ */
+data class SharedChapterRender(
+	val render: ChapterRender,
+	val sceneCount: Int,
+	val totalWordCount: Int,
+) {
+	val readingTimeMinutes: Int
+		get() = estimateReadingMinutes(totalWordCount)
+}
 
 /**
  * Represents a scene or group in the hierarchy for dropdown display.

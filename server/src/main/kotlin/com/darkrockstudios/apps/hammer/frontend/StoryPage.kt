@@ -3,6 +3,7 @@ package com.darkrockstudios.apps.hammer.frontend
 import com.darkrockstudios.apps.hammer.account.AccountsRepository
 import com.darkrockstudios.apps.hammer.base.ProjectId
 import com.darkrockstudios.apps.hammer.database.ReaderDay
+import com.darkrockstudios.apps.hammer.database.StoryContinuousPagesDao
 import com.darkrockstudios.apps.hammer.frontend.utils.ProjectName
 import com.darkrockstudios.apps.hammer.frontend.utils.Toast
 import com.darkrockstudios.apps.hammer.frontend.utils.applyRevalidationHeaders
@@ -75,6 +76,7 @@ fun Route.storyPage(
 	clock: kotlin.time.Clock,
 	storyMatureWarningRepository: StoryMatureWarningRepository,
 	storyPlainPageRepository: StoryPlainPageRepository,
+	storyContinuousPagesDao: StoryContinuousPagesDao,
 ) {
 	authenticatedOnly {
 		route("/story/{projectName}") {
@@ -186,6 +188,7 @@ fun Route.storyPage(
 						model["matureWarningSetting"] = storyMatureWarningRepository.isOn(numericProjectId)
 						// Its own key: plainPage would drop this dashboard page's own header and footer.
 						model["plainPageSetting"] = storyPlainPageRepository.isPlain(numericProjectId)
+						model["continuousPages"] = storyContinuousPagesDao.isContinuous(numericProjectId)
 					}
 				} else {
 					model["sharedBy"] = localizedMsg(
@@ -359,6 +362,33 @@ fun Route.storyPage(
 					)
 				)
 				call.respond(MustacheContent("partials/story-mature-warning.mustache", model))
+			}
+
+			// Little Dragon build: the published page's layout, one chapter per page unless the author
+			// sets continuous pages.
+			hx.post("/continuous-pages") {
+				val session = call.sessions.requireUser()
+				val project = call.parameters["projectName"]
+					?.takeIf { it.isNotBlank() }
+					?.let { projectsRepository.findProjectByUrlSegment(session.userId, it) }
+				val numericProjectId = project?.let {
+					projectsRepository.findProjectRowId(session.userId, ProjectId(it.uuid))
+				}
+				if (project == null || numericProjectId == null) {
+					call.respond(HttpStatusCode.NotFound)
+					return@post
+				}
+
+				val continuous = call.receiveParameters()["continuous"] == "true"
+				storyContinuousPagesDao.setContinuous(numericProjectId, continuous)
+
+				val model = call.withDefaults(
+					mapOf(
+						"projectNameForUrl" to ProjectName.projectSegment(project.name, project.uuid),
+						"continuousPages" to storyContinuousPagesDao.isContinuous(numericProjectId),
+					)
+				)
+				call.respond(MustacheContent("partials/story-continuous-pages.mustache", model))
 			}
 
 			// Little Dragon build: the published story without the site header bar and footer.

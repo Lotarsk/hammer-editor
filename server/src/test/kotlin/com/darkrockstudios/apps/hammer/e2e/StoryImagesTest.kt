@@ -159,6 +159,8 @@ class StoryImagesTest : WebEndToEndTest() {
 		doStartServer()
 		seedStory()
 		grantAccess(password = null)
+		// Only the continuous-pages layout is disk cached; chapter pages render fresh.
+		database().serverDatabase.storyContinuousPagesQueries.setContinuous(projectRowId())
 
 		val first = linkedImageUrl(storyPath(), 2)
 		val second = linkedImageUrl(storyPath(), 2)

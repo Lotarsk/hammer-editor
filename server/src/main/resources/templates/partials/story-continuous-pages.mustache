@@ -1,0 +1,19 @@
+{{! Little Dragon build: the owner's choice of layout for the published page: one chapter per page (default), or one
+    continuous text cut into pages. Swaps itself on change. }}
+<div class="settings-section story-continuous-pages" id="continuous-pages-setting">
+	<label class="story-mature-warning__toggle publish-toggle" for="continuous-pages-input">
+		<span class="story-mature-warning__label">{{msg.story_continuous_pages_label}}</span>
+		<input type="checkbox"
+			   class="publish-toggle-checkbox"
+			   id="continuous-pages-input"
+			   name="continuous"
+			   value="true"
+			   {{#continuousPages}}checked{{/continuousPages}}
+			   hx-post="/story/{{projectNameForUrl}}/continuous-pages"
+			   hx-trigger="change"
+			   hx-target="#continuous-pages-setting"
+			   hx-swap="outerHTML">
+		<span class="publish-toggle-track"><span class="publish-toggle-thumb"></span></span>
+	</label>
+	<p class="story-mature-warning__note">{{msg.story_continuous_pages_hint}}</p>
+</div>

@@ -91,7 +91,18 @@ fun Route.storyReadPage(
 			) {
 				is StoryResult.Success -> {
 					val render = result.value
-					call.addReaderModel(model, render, projectSegment, readUrl, coverImageUrl, showCover)
+					call.addReaderModel(
+						model = model,
+						render = render,
+						links = ReaderLinks(
+							chapterUrl = { "$readUrl?chapter=$it" },
+							coverUrl = readUrl,
+							resolveImages = { html -> resolveAuthorImages(html, projectSegment) },
+						),
+						coverImageUrl = coverImageUrl,
+						showCover = showCover,
+						titleSuffix = "${render.projectName} · Hammer",
+					)
 					serverProjectDataRepository.loadProjectLanguage(
 						owner = owner,
 						projectDef = projectDef,
@@ -121,14 +132,31 @@ fun Route.storyReadPage(
  */
 internal val READER_HEAD_SCRIPTS = listOf("/assets/js/story-read-logic.js", "/assets/js/reader-prefs.js")
 
-/** Fills [model] with the chapter, or the cover, that [render] holds. */
-private suspend fun ApplicationCall.addReaderModel(
+/**
+ * Where a chapter reader's links go, and how its prose reaches its images: the author's reader
+ * uses its own read URL and the owner-only image route; the public page its clean story URL (a
+ * private share is carried by its cookie, never the link) and signed image links.
+ */
+internal class ReaderLinks(
+	/** The page of chapter n (1-based). */
+	val chapterUrl: (Int) -> String,
+	/** The cover page; only linked when the story has a cover. */
+	val coverUrl: String,
+	val resolveImages: suspend (String) -> String,
+)
+
+/**
+ * Fills [model] with the chapter, or the cover, that [render] holds, for the chapter reader's
+ * markup (partials/reader-chapter, reader-chapter-tools and reader-toc). Shared by the author's
+ * reader and the published story page. [titleSuffix] follows the chapter's name in the page title.
+ */
+internal suspend fun ApplicationCall.addReaderModel(
 	model: MutableMap<String, Any>,
 	render: ChapterRender,
-	projectSegment: String,
-	readUrl: String,
+	links: ReaderLinks,
 	coverImageUrl: String?,
 	showCover: Boolean,
+	titleSuffix: String,
 ) {
 	val chapter = render.chapter
 	model.putAll(
@@ -136,10 +164,11 @@ private suspend fun ApplicationCall.addReaderModel(
 			"projectName" to render.projectName,
 			"complete" to render.complete,
 			"hasChapter" to (chapter != null),
+			"coverUrl" to links.coverUrl,
 		)
 	)
 	if (chapter == null) {
-		model["title"] = "${render.projectName} · Hammer"
+		model["title"] = titleSuffix
 		return
 	}
 
@@ -153,17 +182,17 @@ private suspend fun ApplicationCall.addReaderModel(
 	if (showCover && coverImageUrl != null) {
 		model.putAll(
 			mapOf(
-				"title" to "${render.projectName} · Hammer",
+				"title" to titleSuffix,
 				"isCover" to true,
 				"coverImageUrl" to coverImageUrl,
 				"position" to coverLabel,
-				"toc" to tableOfContents(render, readUrl, current = null, currentScenes = emptyList(), ::named, locale),
+				"toc" to tableOfContents(render, links, current = null, currentScenes = emptyList(), ::named, locale),
 				"hasCoverEntry" to true,
 				"coverIsCurrent" to true,
 				"coverLabel" to coverLabel,
 				"hasPrev" to false,
 				"hasNext" to true,
-				"nextUrl" to "$readUrl?chapter=1",
+				"nextUrl" to links.chapterUrl(1),
 			)
 		)
 		return
@@ -175,17 +204,17 @@ private suspend fun ApplicationCall.addReaderModel(
 			"id" to scene.id,
 			"name" to named(scene.name),
 			"marker" to "§ $roman.${index + 1}",
-			"html" to resolveAuthorImages(scene.html, projectSegment),
+			"html" to links.resolveImages(scene.html),
 			"hasProse" to scene.html.isNotEmpty(),
 		)
 	}
 	val currentScenes = scenes.map { mapOf("id" to it.getValue("id"), "name" to it.getValue("name")) }
-	val toc = tableOfContents(render, readUrl, chapter.number, currentScenes, ::named, locale)
+	val toc = tableOfContents(render, links, chapter.number, currentScenes, ::named, locale)
 	val prevIsCover = chapter.number == 1 && coverImageUrl != null
 
 	model.putAll(
 		mapOf(
-			"title" to "${named(chapter.title)} · ${render.projectName} · Hammer",
+			"title" to "${named(chapter.title)} · $titleSuffix",
 			"chapterNumber" to chapter.number,
 			"chapterRoman" to roman,
 			"chapterTitle" to named(chapter.title),
@@ -197,17 +226,17 @@ private suspend fun ApplicationCall.addReaderModel(
 			"hasCoverEntry" to (coverImageUrl != null),
 			"coverLabel" to coverLabel,
 			"hasPrev" to (chapter.number > 1 || prevIsCover),
-			"prevUrl" to if (prevIsCover) readUrl else "$readUrl?chapter=${chapter.number - 1}",
+			"prevUrl" to if (prevIsCover) links.coverUrl else links.chapterUrl(chapter.number - 1),
 			"prevLabel" to if (prevIsCover) coverLabel else localizedMsg(locale, "story_read_prev"),
 			"hasNext" to (chapter.number < total),
-			"nextUrl" to "$readUrl?chapter=${chapter.number + 1}",
+			"nextUrl" to links.chapterUrl(chapter.number + 1),
 		)
 	)
 }
 
 private fun tableOfContents(
 	render: ChapterRender,
-	readUrl: String,
+	links: ReaderLinks,
 	current: Int?,
 	currentScenes: List<Map<String, Any>>,
 	named: (String) -> String,
@@ -219,7 +248,7 @@ private fun tableOfContents(
 		"roman" to romanNumeral(entry.number),
 		"title" to named(entry.title),
 		"sceneCount" to localizedMsg(locale, "story_read_scene_count", entry.sceneCount),
-		"url" to "$readUrl?chapter=${entry.number}",
+		"url" to links.chapterUrl(entry.number),
 		"isCurrent" to isCurrent,
 		"scenes" to if (isCurrent) currentScenes else emptyList(),
 	)
