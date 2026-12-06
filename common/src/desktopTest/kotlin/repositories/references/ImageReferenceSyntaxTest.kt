@@ -385,6 +385,16 @@ class ImageReferenceSyntaxTest {
 	}
 
 	@Test
+	fun `parseLayout reads the custom-1054 float spelling as aligned and wrapped, and reference rewrites it`() {
+		val floated = ImageReferenceSyntax.parseLayout("hammer://image/7?w=50&float=left")
+		assertEquals(ImageLayout(widthPercent = 50, align = ImageAlign.LEFT, wrap = true), floated)
+		assertEquals(ImageLayout(align = ImageAlign.RIGHT, wrap = true), ImageReferenceSyntax.parseLayout("hammer://image/7?float=Right"))
+		assertEquals("hammer://image/7?w=50&align=left&wrap=1", ImageReferenceSyntax.reference(7, floated))
+		assertEquals(ImageLayout(align = ImageAlign.RIGHT), ImageReferenceSyntax.parseLayout("hammer://image/7?align=right&float=left"))
+		assertEquals(ImageLayout.DEFAULT, ImageReferenceSyntax.parseLayout("hammer://image/7?float=up"))
+	}
+
+	@Test
 	fun `parseLayout ignores settings it does not understand`() {
 		assertEquals(ImageLayout.DEFAULT, ImageReferenceSyntax.parseLayout("hammer://image/4?w=0&align=up"))
 		assertEquals(ImageLayout.DEFAULT, ImageReferenceSyntax.parseLayout("hammer://image/4?w=101"))
