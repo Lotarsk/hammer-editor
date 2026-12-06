@@ -32,20 +32,36 @@
 		{{/isAuthor}}
 
 		{{^isAuthor}}
+			{{#isSent}}
+				<div class="story-kudos__thanks" role="status">
+					<i class="fa-solid fa-heart" aria-hidden="true"></i>
+					<p>{{msg.kudos_sent_thanks}}</p>
+				</div>
+			{{/isSent}}
+			{{^isSent}}
 			<form class="story-kudos__form"
 				  hx-post="{{kudosUrl}}"
-				  hx-trigger="change"
 				  hx-sync="this:replace"
 				  hx-target="#story-kudos"
 				  hx-swap="outerHTML">
-				{{#isSignedOut}}
+				{{#needsSignIn}}
 					<div class="story-kudos__signin">
 						<p>{{msg.kudos_sign_in_prompt}}</p>
 						<a class="btn btn--accent story-kudos__signin-btn" href="/login">
 							<i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> {{msg.kudos_sign_in_button}}
 						</a>
 					</div>
-				{{/isSignedOut}}
+				{{/needsSignIn}}
+				{{! Picking re-renders the draft with the caps applied; nothing is saved until Send. Only the
+				    picks are swapped (not the whole block), so the page keeps its height and doesn't jump. }}
+				<div class="story-kudos__picks"
+					 hx-post="{{kudosUrl}}/draft"
+					 hx-trigger="change"
+					 hx-sync="closest form:replace"
+					 hx-target="this"
+					 hx-select=".story-kudos__picks"
+					 hx-swap="outerHTML focus-scroll:false">
+					{{#shownPicks}}<input type="hidden" name="shown" value="{{.}}">{{/shownPicks}}
 				{{#groups}}
 					<fieldset class="story-kudos__group"{{^canGive}} disabled{{/canGive}}>
 						<legend class="story-kudos__prompt">
@@ -70,11 +86,32 @@
 						</div>
 					</fieldset>
 				{{/groups}}
-				<p class="story-kudos__status" role="status">{{#justSaved}}<i class="fa-solid fa-check" aria-hidden="true"></i> {{msg.kudos_saved}}{{/justSaved}}</p>
+				</div>
+				<fieldset class="story-kudos__group story-kudos__words"{{^canGive}} disabled{{/canGive}}>
+					<label class="story-kudos__prompt" for="kudos-comment">
+						{{msg.kudos_comment_label}}
+						<span class="story-kudos__hint">{{msg.kudos_comment_hint}}</span>
+					</label>
+					<textarea class="story-kudos__comment" id="kudos-comment" name="comment" rows="4"
+							  maxlength="{{maxComment}}">{{draftComment}}</textarea>
+					<label class="story-kudos__prompt story-kudos__name-label" for="kudos-name">
+						{{msg.kudos_name_label}}
+						<span class="story-kudos__hint">{{msg.kudos_name_hint}}</span>
+					</label>
+					<input type="text" class="story-kudos__name" id="kudos-name" name="name"
+						   maxlength="{{maxName}}" autocomplete="off" value="{{draftName}}">
+				</fieldset>
+				<div class="story-kudos__actions">
+					<button type="submit" class="btn btn--accent story-kudos__send"{{^canGive}} disabled{{/canGive}}>
+						<i class="fa-solid fa-paper-plane" aria-hidden="true"></i> {{msg.kudos_send}}
+					</button>
+					<span class="story-kudos__once">{{msg.kudos_send_once}}</span>
+				</div>
 				<p class="story-kudos__fineprint">
 					<i class="fa-solid fa-user-secret" aria-hidden="true"></i> {{msg.kudos_anonymous_note}}
 				</p>
 			</form>
+			{{/isSent}}
 		{{/isAuthor}}
 	</div>
 </section>

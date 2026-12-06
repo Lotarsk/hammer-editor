@@ -2556,16 +2556,88 @@
 	margin: 0;
 }
 
-.story-kudos__status {
-	font-family: 'Lora', Georgia, serif;
-	font-style: italic;
-	font-size: 0.95rem;
-	color: #047857;
-	margin: 0 0 0.75rem;
+/* Little Dragon build: optional comment and name, sent with the picks. */
+.story-kudos__words {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
 }
 
-.story-kudos__status:empty {
-	display: none;
+.story-kudos__name-label {
+	margin-top: 0.6rem;
+}
+
+.story-kudos__comment,
+.story-kudos__name {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--neutral-200);
+	border-radius: 8px;
+	background: var(--surface, #fff);
+	color: var(--text-primary);
+	font-family: 'Lora', Georgia, serif;
+	font-size: 0.95rem;
+}
+
+.story-kudos__comment {
+	resize: vertical;
+	min-height: 5.5rem;
+}
+
+.story-kudos__comment:focus-visible,
+.story-kudos__name:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.story-kudos__words:disabled .story-kudos__comment,
+.story-kudos__words:disabled .story-kudos__name {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+/* Little Dragon build: picks are sent together with one button, once. */
+.story-kudos__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	margin: 0 0 1rem;
+}
+
+.story-kudos__send {
+	gap: 0.45rem;
+}
+
+.story-kudos__send:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.story-kudos__once {
+	font-family: 'Lora', Georgia, serif;
+	font-style: italic;
+	font-size: 0.85rem;
+	color: var(--text-tertiary);
+}
+
+.story-kudos__thanks {
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	margin: 0;
+	padding: 0.9rem 1rem;
+	border-radius: 10px;
+	background: rgba(4, 120, 87, 0.08);
+	color: #047857;
+	font-family: 'Lora', Georgia, serif;
+	font-style: italic;
+	font-size: 1rem;
+}
+
+.story-kudos__thanks p {
+	margin: 0;
 }
 
 .story-kudos__fineprint {
@@ -2709,6 +2781,93 @@
 	color: var(--accent);
 }
 
+/* Little Dragon build: readers' comments, which only the author sees. */
+.kudos-comments {
+	margin-top: 1.1rem;
+}
+
+.kudos-comments__new-count {
+	margin-left: 0.4rem;
+	padding: 0.05rem 0.45rem;
+	border-radius: 999px;
+	background: var(--accent);
+	color: #fff;
+	font-size: 0.72rem;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.kudos-comments__list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+}
+
+.kudos-comment {
+	padding: 0.6rem 0.75rem;
+	border: 1px solid var(--neutral-200);
+	border-radius: 8px;
+}
+
+.kudos-comment--new {
+	border-color: var(--accent);
+	box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.kudos-comment__meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.6rem;
+	font-size: 0.8rem;
+	color: var(--text-tertiary);
+}
+
+.kudos-comment__name {
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.kudos-comment__name--anonymous {
+	font-weight: 400;
+	font-style: italic;
+	color: var(--text-secondary);
+}
+
+.kudos-comment__badge {
+	padding: 0 0.4rem;
+	border-radius: 999px;
+	background: var(--accent);
+	color: #fff;
+	font-size: 0.7rem;
+}
+
+.kudos-comment__delete {
+	margin-left: auto;
+	padding: 0.15rem 0.35rem;
+	border: none;
+	background: none;
+	color: var(--text-tertiary);
+	cursor: pointer;
+}
+
+.kudos-comment__delete:hover,
+.kudos-comment__delete:focus-visible {
+	color: #b91c1c;
+}
+
+.kudos-comment__body {
+	margin: 0.35rem 0 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-family: 'Lora', Georgia, serif;
+	font-size: 0.9rem;
+	color: var(--text-primary);
+}
+
 .kudos-panel__empty {
 	text-align: center;
 	padding: 0.35rem 0.25rem 0;
@@ -2759,6 +2918,19 @@
 
 .kudos-panel__toggle .publish-toggle-track {
 	flex: none;
+}
+
+/* Little Dragon build: the switches sit above the tally and comments. */
+.kudos-panel__settings {
+	margin-bottom: 1.1rem;
+	padding-bottom: 0.9rem;
+	border-bottom: 1px dashed var(--neutral-200);
+}
+
+.kudos-panel__settings > .kudos-panel__toggle:first-child {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: none;
 }
 
 /* ========================================

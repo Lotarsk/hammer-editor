@@ -1,14 +1,54 @@
-<div class="story-info-panel story-info-panel--kudos" id="kudos-panel"{{^showKudosPanel}} hidden{{/showKudosPanel}}{{#kudosPanelOob}} hx-swap-oob="true"{{/kudosPanelOob}}>
+<div class="story-info-panel story-info-panel--kudos" id="kudos-panel"{{^showKudosPanel}} hidden{{/showKudosPanel}}{{#kudosPanelOob}} hx-swap-oob="true"{{/kudosPanelOob}} hx-vals='{"commentsSince": "{{kudosCommentsSince}}"}'>
 {{#showKudosPanel}}
 	<div class="info-panel-header">
 		<span class="info-panel-icon info-panel-icon--kudos"><i class="fas fa-hands-clapping"></i></span>
 		<span class="info-panel-title">{{msg.story_kudos_title}}</span>
 	</div>
 	<div class="info-panel-content">
+		{{! Little Dragon build: the switches first, so a long tally never pushes them out of reach. }}
+		<div class="kudos-panel__settings">
+			<label class="kudos-panel__toggle publish-toggle" for="kudos-enabled-input">
+				<span class="kudos-panel__toggle-text">{{msg.story_kudos_enabled_label}}</span>
+				<input type="checkbox"
+					   class="publish-toggle-checkbox"
+					   id="kudos-enabled-input"
+					   name="enabled"
+					   value="true"
+					   {{#kudosEnabled}}checked{{/kudosEnabled}}
+					   hx-post="/story/{{projectNameForUrl}}/kudos-enabled"
+					   hx-trigger="change"
+					   hx-target="#kudos-panel"
+					   hx-swap="outerHTML">
+				<span class="publish-toggle-track"><span class="publish-toggle-thumb"></span></span>
+			</label>
+			{{^kudosEnabled}}
+				<p class="kudos-panel__note">{{msg.story_kudos_disabled_note}}</p>
+			{{/kudosEnabled}}
+
+			<label class="kudos-panel__toggle publish-toggle" for="kudos-anonymous-input">
+				<span class="kudos-panel__toggle-text">{{msg.story_kudos_anonymous_label}}</span>
+				<input type="checkbox"
+					   class="publish-toggle-checkbox"
+					   id="kudos-anonymous-input"
+					   name="anonymous"
+					   value="true"
+					   {{#kudosAnonymous}}checked{{/kudosAnonymous}}
+					   hx-post="/story/{{projectNameForUrl}}/kudos-anonymous"
+					   hx-trigger="change"
+					   hx-target="#kudos-panel"
+					   hx-swap="outerHTML">
+				<span class="publish-toggle-track"><span class="publish-toggle-thumb"></span></span>
+			</label>
+			<p class="kudos-panel__note">
+				{{#kudosAnonymous}}{{msg.story_kudos_anonymous_on_note}}{{/kudosAnonymous}}
+				{{^kudosAnonymous}}{{msg.story_kudos_anonymous_off_note}}{{/kudosAnonymous}}
+			</p>
+		</div>
+
 		{{#hasKudos}}
 			<div class="reader-total">
-				<span class="reader-total__value">{{kudosGivers}}</span>
-				<span class="reader-total__label">{{kudosGiversLabel}}</span>
+				<span class="reader-total__value">{{kudosSends}}</span>
+				<span class="reader-total__label">{{kudosSendsLabel}}</span>
 			</div>
 			{{#hasCraftKudos}}
 				<p class="kudos-tally__heading">{{msg.story_kudos_craft_heading}}</p>
@@ -32,30 +72,45 @@
 				</p>
 			{{/hasPublicKudos}}
 		{{/hasKudos}}
-		{{^hasKudos}}
+		{{#hasKudosComments}}
+			<div class="kudos-comments">
+				<p class="kudos-tally__heading">
+					{{msg.story_kudos_comments_heading}}
+					{{#hasNewKudosComments}}<span class="kudos-comments__new-count">{{newKudosCommentsLabel}}</span>{{/hasNewKudosComments}}
+				</p>
+				<ul class="kudos-comments__list">
+					{{#kudosComments}}
+						<li class="kudos-comment{{#isNew}} kudos-comment--new{{/isNew}}">
+							<div class="kudos-comment__meta">
+								<span class="kudos-comment__name{{#isAnonymous}} kudos-comment__name--anonymous{{/isAnonymous}}">{{name}}</span>
+								<span class="kudos-comment__date">{{date}}</span>
+								{{#isNew}}<span class="kudos-comment__badge">{{msg.story_kudos_comment_new}}</span>{{/isNew}}
+								<button type="button" class="kudos-comment__delete"
+										title="{{msg.story_kudos_comment_delete}}"
+										aria-label="{{msg.story_kudos_comment_delete}}"
+										hx-post="/story/{{projectNameForUrl}}/kudos-comments/{{id}}/delete"
+										hx-confirm="{{msg.story_kudos_comment_delete_confirm}}"
+										hx-target="#kudos-panel"
+										hx-swap="outerHTML">
+									<i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+								</button>
+							</div>
+							<p class="kudos-comment__body">{{body}}</p>
+						</li>
+					{{/kudosComments}}
+				</ul>
+				<p class="kudos-tally__legend">
+					<i class="fa-solid fa-lock" aria-hidden="true"></i> {{msg.story_kudos_comments_private}}
+				</p>
+			</div>
+		{{/hasKudosComments}}
+		{{#hasNoKudosAtAll}}
 			<div class="kudos-panel__empty">
 				<i class="fa-solid fa-hands-clapping" aria-hidden="true"></i>
 				<p>{{msg.story_kudos_empty}}</p>
 			</div>
-		{{/hasKudos}}
+		{{/hasNoKudosAtAll}}
 
-		<label class="kudos-panel__toggle publish-toggle" for="kudos-enabled-input">
-			<span class="kudos-panel__toggle-text">{{msg.story_kudos_enabled_label}}</span>
-			<input type="checkbox"
-				   class="publish-toggle-checkbox"
-				   id="kudos-enabled-input"
-				   name="enabled"
-				   value="true"
-				   {{#kudosEnabled}}checked{{/kudosEnabled}}
-				   hx-post="/story/{{projectNameForUrl}}/kudos-enabled"
-				   hx-trigger="change"
-				   hx-target="#kudos-panel"
-				   hx-swap="outerHTML">
-			<span class="publish-toggle-track"><span class="publish-toggle-thumb"></span></span>
-		</label>
-		{{^kudosEnabled}}
-			<p class="kudos-panel__note">{{msg.story_kudos_disabled_note}}</p>
-		{{/kudosEnabled}}
 	</div>
 {{/showKudosPanel}}
 </div>

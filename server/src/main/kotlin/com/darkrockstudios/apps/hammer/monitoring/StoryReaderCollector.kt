@@ -76,11 +76,20 @@ class StoryReaderCollector(
 		val key = if (readerAccountId != null) {
 			ReaderKey(projectId, now.truncateToUtcDay(), signedReaderHash(readerAccountId, projectId), signedIn = true)
 		} else {
-			val epochDay = now.epochSeconds / SECONDS_PER_DAY
-			val hash = visitorHash(currentSalt(epochDay), clientIp, userAgent, projectId)
-			ReaderKey(projectId, now.truncateToUtcDay(), hash)
+			visitorKey(projectId, clientIp, userAgent)
 		}
 		keys.add(key)
+	}
+
+	/**
+	 * The anonymous visitor key [record] would make for this view, today, whether or not reads
+	 * are being collected. Kudos use it to let an anonymous visitor send once a day.
+	 */
+	suspend fun visitorKey(projectId: Long, clientIp: String?, userAgent: String?): ReaderKey {
+		val now = clock.now()
+		val epochDay = now.epochSeconds / SECONDS_PER_DAY
+		val hash = visitorHash(currentSalt(epochDay), clientIp, userAgent, projectId)
+		return ReaderKey(projectId, now.truncateToUtcDay(), hash)
 	}
 
 	/** Atomically removes and returns the accumulated keys. */

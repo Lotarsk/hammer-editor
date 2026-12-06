@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Custom build: a story's plain page setting goes with its project. Runs on an isolated database
+ * Little Dragon build: a story's plain page setting goes with its project. Runs on an isolated database
  * with foreign keys enforced (the shared test database turns them off), on a fresh install and on
  * one migrated up from the version-1 baseline.
  */

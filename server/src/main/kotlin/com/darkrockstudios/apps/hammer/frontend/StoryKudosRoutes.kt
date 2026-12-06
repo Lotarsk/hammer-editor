@@ -1,35 +1,51 @@
 package com.darkrockstudios.apps.hammer.frontend
 
 import com.darkrockstudios.apps.hammer.account.AccountsRepository
+import com.darkrockstudios.apps.hammer.database.KudosSender
 import com.darkrockstudios.apps.hammer.frontend.data.UserSession
 import com.darkrockstudios.apps.hammer.frontend.utils.Toast
+import com.darkrockstudios.apps.hammer.frontend.utils.formatSyncDate
 import com.darkrockstudios.apps.hammer.frontend.utils.lookUpStory
 import com.darkrockstudios.apps.hammer.frontend.utils.msg
 import com.darkrockstudios.apps.hammer.frontend.utils.respondTemplateWithToast
+import com.darkrockstudios.apps.hammer.kudos.KudosDraft
 import com.darkrockstudios.apps.hammer.kudos.KudosGroup
 import com.darkrockstudios.apps.hammer.kudos.KudosKind
 import com.darkrockstudios.apps.hammer.kudos.KudosTally
-import com.darkrockstudios.apps.hammer.kudos.SetPicksResult
+import com.darkrockstudios.apps.hammer.kudos.SendResult
 import com.darkrockstudios.apps.hammer.kudos.StoryKudosRepository
+import com.darkrockstudios.apps.hammer.monitoring.StoryReaderCollector
 import com.darkrockstudios.apps.hammer.project.access.ProjectAccessRepository
 import com.darkrockstudios.apps.hammer.project.access.PublicProjectResult
 import com.darkrockstudios.apps.hammer.projects.ProjectsRepository
+import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.htmx.hx
 import io.ktor.server.mustache.MustacheContent
+import io.ktor.server.plugins.origin
 import io.ktor.server.request.receiveParameters
+import io.ktor.server.request.userAgent
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingContext
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 private const val KUDOS_FRAGMENT = "partials/story-kudos.mustache"
+
+/** Set on a browser that sent kudos anonymously, so the block stays hidden for the rest of the day. */
+private const val KUDOS_SENT_COOKIE_PREFIX = "hammer_kudos_"
+private const val SECONDS_PER_DAY = 86_400L
 
 private data class KudosStory(
 	val projectId: Long,
@@ -47,7 +63,10 @@ private val reactionIcons = mapOf(
 
 /**
  * Reader kudos on a publicly published story. The section loads as its own fragment so the
- * story page's ETag never depends on kudos, and so per-reader picks stay out of the page shell.
+ * story page's ETag never depends on kudos, and so per-reader state stays out of the page shell.
+ *
+ * Little Dragon build: picking chips saves nothing. Each change re-renders the draft
+ * (`/kudos/draft`, which applies the caps), and the Send button sends it once, into the story's tally.
  */
 fun Route.storyKudosRoutes(
 	accountsRepository: AccountsRepository,
@@ -55,6 +74,8 @@ fun Route.storyKudosRoutes(
 	projectAccessRepository: ProjectAccessRepository,
 	storyKudosRepository: StoryKudosRepository,
 	matureWarningGate: MatureWarningGate,
+	storyReaderCollector: StoryReaderCollector,
+	clock: Clock,
 ) {
 	/**
 	 * Only password-free public access qualifies; private shares never carry kudos. Nor does a mature
@@ -69,6 +90,29 @@ fun Route.storyKudosRoutes(
 		return KudosStory(projectId = projectId, authorId = resolved.userId, authorPenName = resolved.penName)
 	}
 
+	/** The signed-in reader, or this browser as an anonymous visitor (by the read counter's hash). */
+	suspend fun ApplicationCall.kudosSender(story: KudosStory): KudosSender {
+		val userId = sessions.get<UserSession>()?.userId
+		if (userId != null) return KudosSender.Account(userId)
+		val key = storyReaderCollector.visitorKey(story.projectId, request.origin.remoteAddress, request.userAgent())
+		return KudosSender.Visitor(key.dayBucket, key.visitorHash)
+	}
+
+	suspend fun ApplicationCall.alreadySent(story: KudosStory, sender: KudosSender): Boolean = when (sender) {
+		is KudosSender.Account -> storyKudosRepository.hasSent(story.projectId, sender)
+		is KudosSender.Visitor -> sentCookieDay(story) == today(clock) ||
+			storyKudosRepository.hasSent(story.projectId, sender)
+	}
+
+	suspend fun ApplicationCall.render(story: KudosStory, draft: KudosDraft? = null, closed: Boolean = false) =
+		kudosFragmentModel(
+			story = story,
+			storyKudosRepository = storyKudosRepository,
+			draft = draft ?: KudosDraft(picks = emptySet()),
+			sent = alreadySent(story, kudosSender(story)),
+			closed = closed,
+		)
+
 	route("/a/{penName}/{projectName}/kudos") {
 		hx.get {
 			call.response.header(HttpHeaders.CacheControl, "no-store")
@@ -77,12 +121,27 @@ fun Route.storyKudosRoutes(
 				call.respond(HttpStatusCode.NoContent)
 				return@get
 			}
-			val model = call.kudosFragmentModel(story, storyKudosRepository)
+			val model = call.render(story)
 			model["animateIn"] = true
 			call.respond(MustacheContent(KUDOS_FRAGMENT, model))
 		}
 
-		// Every failure re-renders the reader's saved picks, so the chips never show an unsaved state.
+		// A chip changed: re-render the draft with the caps applied. Nothing is saved.
+		hx.post("/draft") {
+			call.response.header(HttpHeaders.CacheControl, "no-store")
+			val story = call.resolveKudosStory()
+			if (story == null) {
+				call.respond(HttpStatusCode.NotFound)
+				return@post
+			}
+			val params = call.receiveParameters()
+			val picks = StoryKudosRepository.draftPicks(params.kinds("kind"), params.kinds("shown"))
+			// Over the craft cap the newest pick can't be told apart, so the draft keeps the last good state.
+			val draft = params.draft(picks = if (storyKudosRepository.isOverCap(picks)) params.kinds("shown") else picks)
+			call.respond(MustacheContent(KUDOS_FRAGMENT, call.render(story, draft)))
+		}
+
+		// Every refusal re-renders the reader's draft, so nothing they chose is lost.
 		hx.post {
 			call.response.header(HttpHeaders.CacheControl, "no-store")
 			val story = call.resolveKudosStory()
@@ -91,46 +150,85 @@ fun Route.storyKudosRoutes(
 				return@post
 			}
 
-			// Not a 401: StatusPages replaces those bodies with the full unauthorized page.
-			val session = call.sessions.get<UserSession>()
-			if (session == null) {
-				respondTemplateWithToast(
-					templatePath = KUDOS_FRAGMENT,
-					model = call.kudosFragmentModel(story, storyKudosRepository),
-					message = call.msg("kudos_error_sign_in"),
-					toast = Toast.Info,
-				)
-				return@post
-			}
+			val draft = call.receiveParameters().let { it.draft(picks = it.kinds("kind")) }
+			val sender = call.kudosSender(story)
+			val result = storyKudosRepository.send(
+				projectId = story.projectId,
+				authorId = story.authorId,
+				sender = sender,
+				draft = draft,
+				clientAddress = call.request.origin.remoteAddress,
+			)
 
-			val requested = call.receiveParameters().getAll("kind").orEmpty()
-				.mapNotNullTo(mutableSetOf(), KudosKind::fromKey)
-
-			val result = storyKudosRepository.setPicks(story.projectId, story.authorId, session.userId, requested)
-			if (result is SetPicksResult.Saved) {
-				val model = call.kudosFragmentModel(story, storyKudosRepository, savedPicks = result.picks)
+			if (result == SendResult.Sent) {
+				if (sender is KudosSender.Visitor) call.rememberSent(story, clock)
+				val model = call.kudosFragmentModel(story, storyKudosRepository, draft, sent = true, justSent = true)
 				call.respond(MustacheContent(KUDOS_FRAGMENT, model))
 				return@post
 			}
-
-			val (messageKey, status) = when (result) {
-				SetPicksResult.OwnStory -> "kudos_error_own_story" to HttpStatusCode.Forbidden
-				SetPicksResult.Disabled -> "kudos_error_disabled" to HttpStatusCode.Conflict
-				else -> "kudos_error_over_cap" to HttpStatusCode.BadRequest
-			}
-			respondTemplateWithToast(
-				templatePath = KUDOS_FRAGMENT,
-				model = call.kudosFragmentModel(
-					story,
-					storyKudosRepository,
-					closed = result == SetPicksResult.Disabled,
-				),
-				message = call.msg(messageKey),
-				toast = Toast.Error,
-				status = status,
-			)
+			respondRefusal(story, result, draft, call.render(story, draft, closed = result == SendResult.Disabled))
 		}
 	}
+}
+
+private fun Parameters.kinds(name: String): Set<KudosKind> =
+	getAll(name).orEmpty().mapNotNullTo(mutableSetOf(), KudosKind::fromKey)
+
+// Bounded so a hostile post can't make the re-rendered draft huge; the limits are checked on send.
+private fun Parameters.draft(picks: Set<KudosKind>) = KudosDraft(
+	picks = picks,
+	comment = this["comment"].orEmpty().take(StoryKudosRepository.MAX_COMMENT_LENGTH * 2),
+	name = this["name"].orEmpty().take(StoryKudosRepository.MAX_NAME_LENGTH * 2),
+)
+
+// Not a 401 for sign-in: StatusPages replaces those bodies with the full unauthorized page.
+private suspend fun RoutingContext.respondRefusal(
+	story: KudosStory,
+	result: SendResult,
+	draft: KudosDraft,
+	model: Map<String, Any>,
+) {
+	val (messageKey, status, toast) = when (result) {
+		SendResult.SignInRequired -> Triple("kudos_error_sign_in", HttpStatusCode.OK, Toast.Info)
+		SendResult.AlreadySent -> Triple("kudos_error_already_sent", HttpStatusCode.OK, Toast.Info)
+		SendResult.OwnStory -> Triple("kudos_error_own_story", HttpStatusCode.Forbidden, Toast.Error)
+		SendResult.Disabled -> Triple("kudos_error_disabled", HttpStatusCode.Conflict, Toast.Error)
+		SendResult.RateLimited -> Triple("kudos_error_rate_limited", HttpStatusCode.TooManyRequests, Toast.Error)
+		SendResult.Empty -> Triple("kudos_error_empty", HttpStatusCode.BadRequest, Toast.Error)
+		SendResult.LinksNotAllowed -> Triple("kudos_error_links", HttpStatusCode.BadRequest, Toast.Error)
+		SendResult.CommentTooLong -> Triple("kudos_error_comment_too_long", HttpStatusCode.BadRequest, Toast.Error)
+		SendResult.NameTooLong -> Triple("kudos_error_name_too_long", HttpStatusCode.BadRequest, Toast.Error)
+		else -> Triple("kudos_error_over_cap", HttpStatusCode.BadRequest, Toast.Error)
+	}
+	respondTemplateWithToast(
+		templatePath = KUDOS_FRAGMENT,
+		model = model,
+		message = call.msg(messageKey),
+		toast = toast,
+		status = status,
+	)
+}
+
+private fun today(clock: Clock): Long = clock.now().epochSeconds / SECONDS_PER_DAY
+
+private fun ApplicationCall.sentCookieDay(story: KudosStory): Long? =
+	request.cookies[KUDOS_SENT_COOKIE_PREFIX + story.projectId]?.toLongOrNull()
+
+/** Hides the block in this browser until the next UTC day, when the visitor may send again. */
+private fun ApplicationCall.rememberSent(story: KudosStory, clock: Clock) {
+	val now = clock.now().epochSeconds
+	val untilTomorrow = (today(clock) + 1) * SECONDS_PER_DAY - now
+	response.cookies.append(
+		Cookie(
+			name = KUDOS_SENT_COOKIE_PREFIX + story.projectId,
+			value = today(clock).toString(),
+			maxAge = untilTomorrow.coerceIn(1, 1.days.inWholeSeconds).toInt(),
+			path = "/a/",
+			secure = request.origin.scheme == "https",
+			httpOnly = true,
+			extensions = mapOf("SameSite" to "Lax"),
+		)
+	)
 }
 
 /**
@@ -143,6 +241,7 @@ internal suspend fun ApplicationCall.kudosPanelModel(
 	projectId: Long,
 	isPublished: Boolean,
 	model: Map<String, Any>,
+	commentsSince: Instant? = null,
 ): Map<String, Any> {
 	@Suppress("UNCHECKED_CAST")
 	val messages = model["msg"] as Map<String, String>
@@ -162,12 +261,37 @@ internal suspend fun ApplicationCall.kudosPanelModel(
 	}
 	val craft = rows(KudosGroup.CRAFT)
 	val reactions = rows(KudosGroup.REACTION)
+	val enabled = storyKudosRepository.isEnabled(projectId)
+
+	// New since the author's last visit. A re-render within the visit passes the visit's cutoff
+	// back (hx-vals on the panel), so the marks stay until the next page load.
+	val since = commentsSince ?: storyKudosRepository.commentsSeenAt(projectId)
+	val comments = storyKudosRepository.comments(projectId, since)
+	val newComments = comments.count { it.isNew }
+	val commentRows = comments.map {
+		mapOf(
+			"id" to it.id,
+			"body" to it.body,
+			"name" to (it.name ?: messages["story_kudos_comment_anonymous"].orEmpty()),
+			"isAnonymous" to (it.name == null),
+			"date" to formatSyncDate(it.createdAt),
+			"isNew" to it.isNew,
+		)
+	}
 	return mapOf(
-		"showKudosPanel" to (isPublished || tally.givers > 0),
-		"kudosEnabled" to storyKudosRepository.isEnabled(projectId),
-		"hasKudos" to (tally.givers > 0),
-		"kudosGivers" to "%,d".format(tally.givers),
-		"kudosGiversLabel" to msg("story_kudos_givers_label", tally.givers),
+		"showKudosPanel" to (isPublished || tally.sends > 0 || comments.isNotEmpty()),
+		"kudosCommentsSince" to (since?.toEpochMilliseconds() ?: 0L).toString(),
+		"kudosComments" to commentRows,
+		"hasKudosComments" to commentRows.isNotEmpty(),
+		"newKudosComments" to newComments,
+		"hasNewKudosComments" to (newComments > 0),
+		"newKudosCommentsLabel" to msg("story_kudos_comments_new", newComments),
+		"hasNoKudosAtAll" to (tally.sends == 0L && comments.isEmpty()),
+		"kudosEnabled" to enabled,
+		"kudosAnonymous" to storyKudosRepository.allowsAnonymous(projectId),
+		"hasKudos" to (tally.sends > 0),
+		"kudosSends" to "%,d".format(tally.sends),
+		"kudosSendsLabel" to msg("story_kudos_sends_label", tally.sends),
 		"craftKudos" to craft,
 		"reactionKudos" to reactions,
 		"hasCraftKudos" to craft.isNotEmpty(),
@@ -177,23 +301,23 @@ internal suspend fun ApplicationCall.kudosPanelModel(
 }
 
 /**
- * [savedPicks] skips re-reading picks that were just written. [closed] renders every chip
- * locked, for a story whose author turned kudos off while the reader had it open.
+ * [draft] is what the reader has chosen so far. [sent] replaces the form with the thanks note:
+ * the signed-in reader has had their one send, or this anonymous visitor has sent today. [closed]
+ * renders every chip locked, for a story whose author turned kudos off while the reader had it open.
  */
 private suspend fun ApplicationCall.kudosFragmentModel(
 	story: KudosStory,
 	storyKudosRepository: StoryKudosRepository,
-	savedPicks: Set<KudosKind>? = null,
+	draft: KudosDraft,
+	sent: Boolean,
+	justSent: Boolean = false,
 	closed: Boolean = false,
 ): MutableMap<String, Any> {
 	val viewerId = sessions.get<UserSession>()?.userId
 	val isAuthor = viewerId != null && storyKudosRepository.isStoryAuthor(story.projectId, story.authorId, viewerId)
-	val canGive = viewerId != null && !isAuthor && !closed
-	val picks = when {
-		savedPicks != null -> savedPicks
-		viewerId != null && !isAuthor -> storyKudosRepository.picksFor(story.projectId, viewerId)
-		else -> emptySet()
-	}
+	val needsSignIn = viewerId == null && !storyKudosRepository.allowsAnonymous(story.projectId)
+	val canGive = !isAuthor && !needsSignIn && !closed && !sent
+	val picks = draft.picks
 	val tally = storyKudosRepository.tally(story.projectId)
 
 	val model = withDefaults()
@@ -227,6 +351,7 @@ private suspend fun ApplicationCall.kudosFragmentModel(
 
 	val craftHighlights = tally.publicHighlights(KudosGroup.CRAFT).map(label)
 	val reactionHighlights = tally.publicHighlights(KudosGroup.REACTION).map(label)
+	val kudosUrl = request.local.uri.substringBefore('?').removeSuffix("/draft")
 
 	model.putAll(
 		mapOf(
@@ -235,11 +360,16 @@ private suspend fun ApplicationCall.kudosFragmentModel(
 			} else {
 				msg("kudos_title_for", story.authorPenName)
 			},
-			"kudosUrl" to request.local.uri.substringBefore('?'),
+			"kudosUrl" to kudosUrl,
 			"groups" to listOf(
 				group(KudosGroup.CRAFT, "kudos_craft_prompt", "kudos_craft_hint"),
 				group(KudosGroup.REACTION, "kudos_reaction_prompt", "kudos_reaction_hint"),
 			),
+			"shownPicks" to picks.map { it.key },
+			"draftComment" to draft.comment,
+			"draftName" to draft.name,
+			"maxComment" to StoryKudosRepository.MAX_COMMENT_LENGTH,
+			"maxName" to StoryKudosRepository.MAX_NAME_LENGTH,
 			"craftHighlights" to craftHighlights,
 			"reactionHighlights" to reactionHighlights,
 			"hasCraftHighlights" to craftHighlights.isNotEmpty(),
@@ -247,8 +377,9 @@ private suspend fun ApplicationCall.kudosFragmentModel(
 			"hasHighlights" to (craftHighlights.isNotEmpty() || reactionHighlights.isNotEmpty()),
 			"canGive" to canGive,
 			"isAuthor" to isAuthor,
-			"isSignedOut" to (viewerId == null),
-			"justSaved" to (savedPicks?.isNotEmpty() == true),
+			"isSent" to (sent && !isAuthor),
+			"justSent" to justSent,
+			"needsSignIn" to needsSignIn,
 		)
 	)
 	return model

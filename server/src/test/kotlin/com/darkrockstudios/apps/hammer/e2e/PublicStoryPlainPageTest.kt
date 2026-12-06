@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
 
 /**
- * Custom build: the author's per-story "plain page" switch, which drops the site header bar and the
+ * Little Dragon build: the author's per-story "plain page" switch, which drops the site header bar and the
  * site footer from the published story (both layouts) and from its password form, and nothing else.
  */
 class PublicStoryPlainPageTest : WebEndToEndTest() {
