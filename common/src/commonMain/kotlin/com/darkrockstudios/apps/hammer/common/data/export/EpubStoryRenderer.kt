@@ -11,6 +11,7 @@ import kotlinx.html.*
 import kotlinx.html.stream.appendHTML
 import okio.BufferedSink
 import com.darkrockstudios.apps.hammer.base.markdown.ProseHtml
+import com.darkrockstudios.apps.hammer.common.data.references.ImageAlign
 import com.darkrockstudios.apps.hammer.common.data.references.ImageLayout
 import com.darkrockstudios.apps.hammer.common.data.references.ImageReferenceSyntax
 import org.intellij.markdown.MarkdownElementTypes
@@ -296,12 +297,20 @@ private class EpubImageProvider(
 	}
 }
 
-/** The inline style for an image at [layout], or null for the default, which keeps the book's own size. */
+/**
+ * The inline style for an image at [layout], or null for the default, which keeps the book's own size.
+ * One that [ImageLayout.wraps] floats to its side, with the text that follows flowing around it.
+ */
 private fun layoutStyle(layout: ImageLayout): String? {
 	if (layout == ImageLayout.DEFAULT) return null
+	val width = "width:${layout.widthPercentOrDefault}%"
+	val align = layout.align ?: return width
+	if (layout.wraps) {
+		val margin = if (align == ImageAlign.LEFT) "0.3em 1.5em 0.75em 0" else "0.3em 0 0.75em 1.5em"
+		return "$width;float:${align.key};margin:$margin"
+	}
 	// The stylesheet centres an image with auto margins; zeroing one side's puts it against that side.
-	val side = layout.align?.let { ";margin-${it.key}:0" }.orEmpty()
-	return "width:${layout.widthPercentOrDefault}%$side"
+	return "$width;margin-${align.key}:0"
 }
 
 internal fun escapeXml(value: String): String = value

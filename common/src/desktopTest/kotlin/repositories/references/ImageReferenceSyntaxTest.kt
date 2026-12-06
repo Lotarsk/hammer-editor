@@ -364,6 +364,27 @@ class ImageReferenceSyntaxTest {
 	}
 
 	@Test
+	fun `reference writes wrap last, and only for an aligned image`() {
+		assertEquals(
+			"hammer://image/12?w=40&align=left&wrap=1",
+			ImageReferenceSyntax.reference(12, ImageLayout(widthPercent = 40, align = ImageAlign.LEFT, wrap = true)),
+		)
+		assertEquals("hammer://image/12?w=40", ImageReferenceSyntax.reference(12, ImageLayout(widthPercent = 40, wrap = true)))
+		assertEquals("hammer://image/12", ImageReferenceSyntax.reference(12, ImageLayout(wrap = true)))
+	}
+
+	@Test
+	fun `parseLayout reads wrap only on an aligned image`() {
+		val wrapped = ImageLayout(widthPercent = 30, align = ImageAlign.RIGHT, wrap = true)
+		assertEquals(wrapped, ImageReferenceSyntax.parseLayout(ImageReferenceSyntax.reference(7, wrapped)))
+		assertEquals(wrapped, ImageReferenceSyntax.parseLayout("hammer://image/7?wrap=1&align=RIGHT&w=30"))
+		assertEquals(ImageLayout(widthPercent = 30), ImageReferenceSyntax.parseLayout("hammer://image/7?w=30&wrap=1"))
+		assertEquals(ImageLayout(align = ImageAlign.LEFT), ImageReferenceSyntax.parseLayout("hammer://image/7?align=left&wrap=yes"))
+		assertEquals(ImageLayout(align = ImageAlign.LEFT), ImageReferenceSyntax.parseLayout("hammer://image/7?align=left&wrap=0"))
+		assertEquals(7, ImageReferenceSyntax.parseId("hammer://image/7?align=left&wrap=1"))
+	}
+
+	@Test
 	fun `parseLayout ignores settings it does not understand`() {
 		assertEquals(ImageLayout.DEFAULT, ImageReferenceSyntax.parseLayout("hammer://image/4?w=0&align=up"))
 		assertEquals(ImageLayout.DEFAULT, ImageReferenceSyntax.parseLayout("hammer://image/4?w=101"))

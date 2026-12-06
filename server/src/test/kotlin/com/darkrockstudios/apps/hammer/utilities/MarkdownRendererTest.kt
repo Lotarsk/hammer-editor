@@ -538,6 +538,43 @@ class MarkdownRendererTest {
 	}
 
 	@Test
+	fun `markdownToSafeHtml floats a wrapped image to its side`() {
+		val left = renderImages("![Map](hammer://image/12?w=40&align=left&wrap=1)")
+		val right = renderImages("![Map](hammer://image/12?align=right&wrap=1)")
+
+		assertTrue(left.contains("""src="hammer://image/12""""), left)
+		assertTrue(left.contains("width:40%"), left)
+		assertTrue(left.contains("float:left"), left)
+		assertTrue(left.contains("margin:0.3em 1.5em 0.75em 0"), left)
+		assertFalse(left.contains("margin-left"), left)
+		assertTrue(right.contains("width:70%"), right)
+		assertTrue(right.contains("float:right"), right)
+		assertTrue(right.contains("margin:0.3em 0 0.75em 1.5em"), right)
+		assertFalse(right.contains("wrap"), right)
+	}
+
+	@Test
+	fun `markdownToSafeHtml does not float a centred image or one without wrap=1`() {
+		val centred = renderImages("![Map](hammer://image/12?w=40&wrap=1)")
+		val other = renderImages("![Map](hammer://image/12?align=left&wrap=yes)")
+
+		assertFalse(centred.contains("float"), centred)
+		assertFalse(centred.contains("margin"), centred)
+		assertFalse(other.contains("float"), other)
+		assertTrue(other.contains("margin-left:0"), other)
+	}
+
+	@Test
+	fun `markdownToSafeHtml leaves the prose after a wrapped image in paragraphs of its own`() {
+		val result = renderImages("Line A\n![a](hammer://image/7?w=30&align=left&wrap=1)\nLine B\nLine C")
+
+		val paragraph = paragraphWithImage(result)
+		assertTrue(paragraph.contains("float:left"), result)
+		assertFalse(paragraph.contains("Line B"), result)
+		assertTrue(result.indexOf("Line B") > result.indexOf("<img"), result)
+	}
+
+	@Test
 	fun `markdownToSafeHtml sizes a centered image without aligning it`() {
 		val result = renderImages("![Map](hammer://image/12?w=40)")
 
