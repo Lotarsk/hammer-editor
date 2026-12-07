@@ -97,6 +97,8 @@ class MarkdownRenderer {
 	 * @param escapeHtml Show raw HTML the author typed as text instead of passing it to the sanitizer.
 	 * For fields written in a markdown editor, where a literal `<b>` is not markup. Cannot be
 	 * combined with [preserveLineBreaks].
+	 * @param allowBreaks Little Dragon build: with [escapeHtml], a `<br>` (or `<br/>`, `<br />`) is still
+	 * a line break; every other tag shows as text. For bios (see [BioMarkup]).
 	 * @return Sanitized HTML string safe for rendering
 	 */
 	fun markdownToSafeHtml(
@@ -104,6 +106,7 @@ class MarkdownRenderer {
 		preserveLineBreaks: Boolean = false,
 		images: Boolean = false,
 		escapeHtml: Boolean = false,
+		allowBreaks: Boolean = false,
 	): String {
 		require(!(escapeHtml && preserveLineBreaks)) { "escapeHtml does not apply to preserveLineBreaks rendering" }
 		if (markdown.isBlank()) return ""
@@ -115,7 +118,11 @@ class MarkdownRenderer {
 			val parsedTree = markdownParser.buildMarkdownTreeFromString(source)
 			val linkMap = LinkMap.buildLinkMap(parsedTree, source)
 			val providers = markdownFlavour.createHtmlGeneratingProviders(linkMap, null)
-			val effective = if (escapeHtml) providers + RAW_HTML_AS_TEXT else providers
+			val effective = when {
+				escapeHtml && allowBreaks -> providers + RAW_HTML_AS_TEXT_BUT_BREAKS
+				escapeHtml -> providers + RAW_HTML_AS_TEXT
+				else -> providers
+			}
 			HtmlGenerator(source, parsedTree, effective).generateHtml()
 		}
 		val policy = if (images) imageSanitizer else sanitizer
@@ -134,17 +141,24 @@ class MarkdownRenderer {
 		// `&` stays as written so entities such as `&amp;` keep working.
 		private fun String.escapeAngleBrackets() = replace("<", "&lt;").replace(">", "&gt;")
 
-		private val RAW_HTML_AS_TEXT: Map<IElementType, GeneratingProvider> = mapOf(
+		private val RAW_HTML_AS_TEXT: Map<IElementType, GeneratingProvider> = rawHtmlAsText { it.escapeAngleBrackets() }
+
+		// Little Dragon build: the same, except that a line break stays one.
+		private val ESCAPED_BREAK = Regex("""&lt;br\s*/?&gt;""", RegexOption.IGNORE_CASE)
+		private val RAW_HTML_AS_TEXT_BUT_BREAKS: Map<IElementType, GeneratingProvider> =
+			rawHtmlAsText { it.escapeAngleBrackets().replace(ESCAPED_BREAK, "<br />") }
+
+		private fun rawHtmlAsText(escape: (String) -> String): Map<IElementType, GeneratingProvider> = mapOf(
 			MarkdownTokenTypes.HTML_TAG to object : GeneratingProvider {
 				override fun processNode(visitor: HtmlGenerator.HtmlGeneratingVisitor, text: String, node: ASTNode) {
-					visitor.consumeHtml(node.getTextInNode(text).toString().escapeAngleBrackets())
+					visitor.consumeHtml(escape(node.getTextInNode(text).toString()))
 				}
 			},
 			MarkdownElementTypes.HTML_BLOCK to object : GeneratingProvider {
 				override fun processNode(visitor: HtmlGenerator.HtmlGeneratingVisitor, text: String, node: ASTNode) {
 					for (child in node.children) {
 						if (child.type == MarkdownTokenTypes.EOL || child.type == MarkdownTokenTypes.HTML_BLOCK_CONTENT) {
-							visitor.consumeHtml(child.getTextInNode(text).toString().escapeAngleBrackets())
+							visitor.consumeHtml(escape(child.getTextInNode(text).toString()))
 						}
 					}
 					visitor.consumeHtml("\n")

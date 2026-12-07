@@ -9,7 +9,6 @@ import com.darkrockstudios.apps.hammer.frontend.utils.matchesETag
 import com.darkrockstudios.apps.hammer.frontend.utils.msg
 import com.darkrockstudios.apps.hammer.frontend.utils.authorProfileJsonLd
 import com.darkrockstudios.apps.hammer.frontend.utils.canonicalUrl
-import com.darkrockstudios.apps.hammer.frontend.utils.metaDescription
 import com.darkrockstudios.apps.hammer.frontend.utils.resolveByPenName
 import com.darkrockstudios.apps.hammer.project.access.ProjectAccessRepository
 import com.darkrockstudios.apps.hammer.story.StoryMatureWarningRepository
@@ -22,6 +21,8 @@ import io.ktor.server.routing.*
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.time.toJavaInstant
+import com.darkrockstudios.apps.hammer.utilities.bioToSafeHtml
+import com.darkrockstudios.apps.hammer.utilities.bioPreview
 
 fun Route.authorPage(
 	accountsRepository: AccountsRepository,
@@ -70,7 +71,7 @@ fun Route.authorPage(
 			val mature = storyMatureWarningRepository.flaggedAmong(stories.map { it.projectUuid })
 
 			// Render bio markdown to sanitized HTML
-			val bioHtml = account.bio?.let { markdownRenderer.markdownToSafeHtml(it, escapeHtml = true) }
+			val bioHtml = account.bio?.let { markdownRenderer.bioToSafeHtml(it) }
 			val portraitUrl = portraitService.version(account.id)?.let { authorPortraitUrl(penNameForUrl, it) }
 
 			// Format stories for the template
@@ -117,13 +118,13 @@ fun Route.authorPage(
 					"storyCount" to stories.size
 				)
 			)
-			metaDescription(account.bio)?.let { model["metaDescription"] = it }
+			bioPreview(account.bio)?.let { model["metaDescription"] = it }
 			// Structured data only for indexable (community) authors.
 			if (account.community_member) {
 				model["jsonLd"] = authorProfileJsonLd(
 					name = penName,
 					url = call.canonicalUrl("/a/$penNameForUrl"),
-					description = metaDescription(account.bio),
+					description = bioPreview(account.bio),
 				)
 			}
 			call.respond(MustacheContent("author.mustache", model))
