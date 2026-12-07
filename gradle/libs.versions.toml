@@ -2,7 +2,7 @@
 # App Versions
 app = "4.0.0"
 # Little Dragon build number: the version reported is <major>.LD.<ld>, see buildSrc ldVersion.kt
-ld = "2"
+ld = "3"
 data_version = "1.0"
 
 # Kotlin

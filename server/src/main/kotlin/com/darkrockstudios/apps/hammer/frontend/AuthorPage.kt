@@ -110,6 +110,8 @@ fun Route.authorPage(
 					"bioHtml" to (bioHtml ?: ""),
 					"portraitUrl" to (portraitUrl ?: ""),
 					"portraitAlt" to call.msg("author_portrait_alt", penName),
+					// Little Dragon build: the portrait floats in the bio, so the bio shows for either.
+					"showBio" to (!account.bio.isNullOrBlank() || portraitUrl != null),
 					"stories" to formattedStories,
 					"hasStories" to stories.isNotEmpty(),
 					"storyCount" to stories.size
