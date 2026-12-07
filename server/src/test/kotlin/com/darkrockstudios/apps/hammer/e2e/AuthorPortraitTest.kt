@@ -89,7 +89,7 @@ class AuthorPortraitTest : WebEndToEndTest() {
 	private suspend fun portraitPath(): String = assertNotNull(portraitLink.find(authorPage())).value.removePrefix("/")
 
 	@Test
-	fun `a portrait uploaded on the dashboard replaces the initial in the author's avatar`(): Unit = runBlocking {
+	fun `a portrait uploaded on the dashboard floats in the author's bio, and the avatar keeps the initial (Little Dragon build)`(): Unit = runBlocking {
 		doStartServer()
 		seedWhitelistedAccount(email, password, penName = "Test Author")
 		val authed = login(email, password)
@@ -99,8 +99,13 @@ class AuthorPortraitTest : WebEndToEndTest() {
 		assertEquals(HttpStatusCode.OK, upload.status)
 		assertContains(upload.bodyAsText(), "toast-success")
 		val page = authorPage()
-		assertContains(page, """<img class="author-avatar__image" src="${portraitLink.find(page)?.value}" alt="Portrait of Test Author">""")
-		assertFalse(page.contains("avatar-letter"))
+		val link = portraitLink.find(page)?.value
+		assertContains(page, """<a class="author-portrait-link" href="$link" target="_blank" rel="noopener">""")
+		assertContains(page, """<img class="author-portrait" src="$link" alt="Portrait of Test Author">""")
+		assertContains(page, """<span class="avatar-letter">T</span>""")
+		assertFalse(page.contains("author-avatar__image"))
+		// With no bio, the bio block still shows, to hold the portrait.
+		assertContains(page, """<div class="author-bio about-content">""")
 
 		val image = client().get(route(portraitPath()))
 		assertEquals(HttpStatusCode.OK, image.status)
@@ -110,7 +115,7 @@ class AuthorPortraitTest : WebEndToEndTest() {
 	}
 
 	@Test
-	fun `the portrait is shown once, in the avatar, not again beside the bio`(): Unit = runBlocking {
+	fun `the portrait is shown once, beside the bio, not in the avatar (Little Dragon build)`(): Unit = runBlocking {
 		doStartServer()
 		seedWhitelistedAccount(email, password, penName = "Test Author")
 		database().serverDatabase.accountQueries.updateBio("A short bio.", accountId())
@@ -119,7 +124,11 @@ class AuthorPortraitTest : WebEndToEndTest() {
 		val page = authorPage()
 
 		assertContains(page, "A short bio.")
-		assertEquals(1, portraitLink.findAll(page).count())
+		assertEquals(1, Regex("""<img class="author-portrait" """).findAll(page).count())
+		assertFalse(page.contains("author-avatar__image"))
+		// Within the bio block (the meta description in <head> carries the bio too).
+		val bio = page.substring(page.indexOf("""<div class="author-bio about-content">"""))
+		assertTrue(bio.indexOf("author-portrait-link") in 0 until bio.indexOf("A short bio."), "the portrait leads the bio, so it floats beside it")
 	}
 
 	@Test
@@ -207,7 +216,10 @@ class AuthorPortraitTest : WebEndToEndTest() {
 
 		assertEquals(HttpStatusCode.OK, removed.status)
 		assertNull(storedPortrait())
-		assertContains(authorPage(), "avatar-letter")
+		val page = authorPage()
+		assertContains(page, "avatar-letter")
+		assertFalse(page.contains("author-portrait"))
+		assertFalse(page.contains("author-bio"), "with no bio and no portrait there is no bio block")
 		assertEquals(HttpStatusCode.NotFound, client().get(route("a/Test-Author/portrait")).status)
 	}
 

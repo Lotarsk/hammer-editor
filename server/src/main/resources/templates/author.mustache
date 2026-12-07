@@ -6,27 +6,26 @@
 		<section class="stories-section">
 			<!-- Author Info inside the card -->
 			<header class="author-header">
-				{{#portraitUrl}}
-					<div class="author-avatar author-avatar--portrait">
-						<img class="author-avatar__image" src="{{portraitUrl}}" alt="{{portraitAlt}}">
-					</div>
-				{{/portraitUrl}}
-				{{^portraitUrl}}
-					<div class="author-avatar">
-						<span class="avatar-letter">{{penInitial}}</span>
-					</div>
-				{{/portraitUrl}}
+				{{! Little Dragon build: the header keeps the initial; the portrait floats in the bio below. }}
+				<div class="author-avatar">
+					<span class="avatar-letter">{{penInitial}}</span>
+				</div>
 				<div class="author-info">
 					<h1 class="author-name">{{penName}}</h1>
 					<p class="author-subtitle">{{msg.author_published_works}}</p>
 				</div>
 			</header>
 
-			{{#bio}}
+			{{#showBio}}
 				<div class="author-bio about-content">
+					{{#portraitUrl}}
+						<a class="author-portrait-link" href="{{portraitUrl}}" target="_blank" rel="noopener">
+							<img class="author-portrait" src="{{portraitUrl}}" alt="{{portraitAlt}}">
+						</a>
+					{{/portraitUrl}}
 					{{{bioHtml}}}
 				</div>
-			{{/bio}}
+			{{/showBio}}
 
 			{{#hasStories}}
 				<div class="card-list">

@@ -233,3 +233,38 @@
 		animation: none;
 	}
 }
+
+/* Little Dragon build: the author's portrait floats at the top right of the bio
+   (upstream shows it in the header avatar instead; the authors list and community
+   home keep upstream's avatar). */
+.author-bio {
+	display: flow-root;
+}
+
+.author-portrait-link {
+	float: right;
+	max-width: 45%;
+	margin: 0.25rem 0 1rem 1.5rem;
+}
+
+.author-portrait {
+	display: block;
+	height: 325px;
+	width: auto;
+	max-width: 100%;
+	object-fit: contain;
+	border-radius: 0.375rem;
+}
+
+@media (max-width: 640px) {
+	.author-portrait-link {
+		float: none;
+		max-width: 100%;
+		margin: 0 0 1rem;
+	}
+
+	.author-portrait {
+		height: auto;
+		width: 100%;
+	}
+}
