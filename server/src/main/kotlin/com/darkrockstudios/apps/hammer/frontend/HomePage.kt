@@ -11,7 +11,6 @@ import com.darkrockstudios.apps.hammer.admin.AdminServerConfig
 import com.darkrockstudios.apps.hammer.admin.ConfigRepository
 import com.darkrockstudios.apps.hammer.frontend.utils.canonicalUrl
 import com.darkrockstudios.apps.hammer.frontend.utils.formatInstant
-import com.darkrockstudios.apps.hammer.frontend.utils.metaDescription
 import com.darkrockstudios.apps.hammer.frontend.utils.getLocale
 import com.darkrockstudios.apps.hammer.frontend.utils.localizedMsg
 import com.darkrockstudios.apps.hammer.frontend.utils.msg
@@ -29,6 +28,7 @@ import io.ktor.server.routing.*
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import com.darkrockstudios.apps.hammer.utilities.bioPreview
 
 /**
  * The masthead is the home page's LCP element but is painted as a CSS background, so the browser
@@ -256,7 +256,7 @@ private suspend fun ApplicationCall.putCommunityModel(
 			"penInitial" to ProjectName.penInitial(author.penName),
 			"penNameUrl" to penNameUrl,
 			"portraitUrl" to (portraitVersions[author.id]?.let { authorPortraitUrl(penNameUrl, it) } ?: ""),
-			"bio" to metaDescription(author.bio, BIO_PREVIEW_LENGTH, firstLine = true).orEmpty(),
+			"bio" to bioPreview(author.bio, BIO_PREVIEW_LENGTH, firstLine = true).orEmpty(),
 		)
 	}
 	model["stories"] = stories

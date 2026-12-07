@@ -4,13 +4,13 @@ import com.darkrockstudios.apps.hammer.ServerConfig
 import com.darkrockstudios.apps.hammer.account.AccountsRepository
 import com.darkrockstudios.apps.hammer.account.PortraitService
 import com.darkrockstudios.apps.hammer.frontend.utils.ProjectName
-import com.darkrockstudios.apps.hammer.frontend.utils.metaDescription
 import com.darkrockstudios.apps.hammer.frontend.utils.msg
 import io.ktor.http.*
 import io.ktor.server.mustache.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlin.math.ceil
+import com.darkrockstudios.apps.hammer.utilities.bioPreview
 
 fun Route.authorsPage(
 	accountsRepository: AccountsRepository,
@@ -43,7 +43,7 @@ fun Route.authorsPage(
 					"penNameUrl" to penNameUrl,
 					"portraitUrl" to (portraitVersions[author.id]?.let { authorPortraitUrl(penNameUrl, it) } ?: ""),
 					"hasBio" to !author.bio.isNullOrBlank(),
-					"bioPreview" to metaDescription(author.bio, 150)
+					"bioPreview" to bioPreview(author.bio, 150)
 				)
 			}
 
