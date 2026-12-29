@@ -1,5 +1,7 @@
 package com.darkrockstudios.apps.hammer.common.preview
 
+import com.darkrockstudios.apps.hammer.common.components.nux.NoScreenTips
+import com.darkrockstudios.apps.hammer.common.components.nux.ScreenTipsHost
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -50,8 +52,6 @@ import com.darkrockstudios.apps.hammer.common.preview.timeline.previewTimelinePl
 @Preview
 @Composable
 fun EntryDefItemPreview() {
-	val scope = rememberCoroutineScope()
-
 	val entry = EntryDef(
 		id = 1,
 		type = EntryType.PERSON,
@@ -66,7 +66,6 @@ fun EntryDefItemPreview() {
 					entryDef = entry,
 					component = browseEntriesComponent,
 					viewEntry = {},
-					scope = scope,
 					sharedTransitionScope = this@SharedTransitionLayout,
 					animatedVisibilityScope = this@AnimatedVisibility,
 					filterByType = {}
@@ -355,7 +354,7 @@ val fakeViewEntryComponentWithImages: ViewEntry = FakeViewEntryComponent(
 	)
 )
 
-private class FakeViewEntryComponent(initial: ViewEntry.State) : ViewEntry {
+private class FakeViewEntryComponent(initial: ViewEntry.State) : ViewEntry, ScreenTipsHost by NoScreenTips {
 	override val state: Value<ViewEntry.State> = MutableValue(initial)
 
 	override suspend fun loadEntryContent(entryDef: EntryDef) = fakeEntryContent()

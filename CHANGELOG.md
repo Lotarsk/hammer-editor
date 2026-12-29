@@ -1,5 +1,34 @@
 # Changelog
 
+## [4.0.4] - 2026-12-12
+
+- Remove unused Android permissions
+
+
+## [4.0.3] - 2026-12-8
+
+- Fix scenes being re-synced (and re-backed up) on the next launch after closing a project they weren't edited in
+- Fix the Linux snap hanging at startup or exit when it can't write Java preferences
+- Fix the `hammer` command line tool and MCP server failing to read a scene when the default draft name couldn't be loaded
+- Fix the press ripple not drawing on buttons and list items that use Hammer's focus frame
+- First-visit tips on the project list, scene editor, encyclopedia, timeline and project home, pointing out New group, scene drafts, find and text size, Rename Everywhere, the timeline switcher, the event peek, export, focus mode, Help, Settings and Images
+- Manage plugins links to the plugin site
+- Command line help now points at the command list, and a group's commands are listed under it
+	
+
+
+## [4.0.2] - 2026-12-7
+
+- Fix Microsoft store
+- Fix Apple stores
+- Fix DEB and RPM app icons
+
+
+## [4.0.1] - 2026-12-6
+
+- Fix Microsoft and Google store publishing
+
+
 ## [4.0.0] - 2026-12-6
 
 New features
@@ -61,19 +90,6 @@ Server operators
 - A redesigned home page with promo, community and minimal modes, and a dashboard split into Stories, Account and Security tabs
 - Back up your database before upgrading
 
-
-## [4.0.0] - Unreleased
-
-New features
-- Co-authoring: invite another Hammer account by email from the website and they can write in your project, syncing it like another of your devices. Up to five co-authors per project; only the owner can rename, move, delete or share it. Writing statistics show words by author.
-- Sync: a project can be kept on this device only, from its menu on the project list, while the rest of your projects go on syncing.
-- Export: Word export produces Standard Manuscript Format for submitting to editors, agents and publishers. A title page (or a short story first page) with your contact details and word count, double spacing, a running header, and `#` between scenes. Options for the short story layout and Classic (Courier)
-- Keyboard: drive a project without the mouse. Ctrl/Cmd+1 to 5 jump between Home, Story, Notes, Encyclopedia and Timeline, F6 moves between panes, the arrow keys and Enter work in the scene tree and lists, Esc steps out one level at a time, Ctrl/Cmd+K opens a command palette and F1 lists every shortcut. Menus and tooltips show their shortcuts
-
-Improvements
-- Shortcuts: Ctrl/Cmd+W now closes the open scene, note, entry or event; Ctrl/Cmd+Shift+W closes the project. On macOS, project shortcuts use Cmd only, leaving Control for text editing
-- Export: Word files open more reliably in other word processors
-- Writing statistics count each word you type once. Autosaves landing mid-word, fixed typos, undone deletions, moved or pasted-back text and text arriving by sync or a draft restore no longer add words. On a co-authored project, Today, Last 7 days, the streak, the heatmap, goals and words by device show your own words
 
 ## [3.12.3] - 2026-11-27
 

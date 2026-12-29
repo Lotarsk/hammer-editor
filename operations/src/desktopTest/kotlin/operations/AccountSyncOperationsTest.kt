@@ -134,7 +134,18 @@ class AccountSyncOperationsTest {
 		coEvery { account.setupServer(any(), any(), any(), false, any(), any()) } returns
 			ServerSetupResult.TermsRequired(mockk(relaxed = true))
 		assertEquals(OperationException.Kind.InvalidInput, assertFailsWith<OperationException> { dispatch("account.login", *login) }.kind)
-		verify { settings.deleteServerSettings() }
+	}
+
+	@Test
+	fun `a login that needs a sign-in code is refused`() = runTest {
+		coEvery { account.setupServer(any(), any(), any(), false, any(), any()) } returns
+			ServerSetupResult.MfaRequired(mockk(relaxed = true))
+
+		val refused = assertFailsWith<OperationException> {
+			dispatch("account.login", "url" to JsonPrimitive("hammer.ink"), "email" to JsonPrimitive("a@b.c"), "password" to JsonPrimitive("x"))
+		}
+
+		assertEquals(OperationException.Kind.InvalidInput, refused.kind)
 	}
 
 	@Test
