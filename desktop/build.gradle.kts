@@ -5,6 +5,8 @@ import com.darkrockstudios.build.addWindowsConsoleLauncher
 import com.darkrockstudios.build.registerLinuxDistributionTasks
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import java.util.zip.ZipFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 plugins {
 	alias(libs.plugins.kotlin.multiplatform)
@@ -184,7 +186,6 @@ compose.desktop {
 
 			linux {
 				debPackageVersion = ldVersion(libs.versions.app.get(), libs.versions.ld.get())
-				rpmLicenseType = "MIT"
 				shortcut = true
 
 				iconFile.set(project.file("icons/linux.png"))
@@ -385,6 +386,21 @@ afterEvaluate {
 		javaHome.set(proguardJavaHome)
 	}
 }
+// Linux jpackage launchers before JDK 27 often segfault at startup with a classpath as long as ours
+// (JDK-8380085). The launcher comes from the JDK running jpackage; the bundled runtime stays on
+// desktopRuntimeJvm. Temurin, for the same glibc reason as packagingJavaHome.
+if (org.gradle.internal.os.OperatingSystem.current().isLinux) {
+	val jpackageJavaHome = javaToolchains.launcherFor {
+		languageVersion.set(JavaLanguageVersion.of(libs.versions.linuxJpackageJvm.get().toInt()))
+		vendor.set(JvmVendorSpec.ADOPTIUM)
+	}.map { it.metadata.installationPath.asFile.absolutePath }
+	afterEvaluate {
+		tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+			javaHome.set(jpackageJavaHome)
+			inputs.property("jpackageJavaHome", jpackageJavaHome)
+		}
+	}
+}
 tasks.matching { it.name == "prepareAppResources" }.configureEach {
 	dependsOn(extractMacosNativeLibs, compileMacosBookmarksLib)
 }
@@ -499,8 +515,79 @@ tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDi
 	}
 }
 
+// Workaround for https://bugs.openjdk.org/browse/JDK-8356048: jpackage replaces the custom icon
+// with its default Duke icon when it builds a deb or rpm from an app image, even with --icon, and
+// jpackage 27 ignores a <launcher>.png in the resource dir too. It runs a post-image script after
+// writing its icon, so the script copies ours back.
+// TODO Remove this and prepareLinuxPackageResources once the JDK we package with fixes that bug.
+val linuxPackageResourcesDir = project.layout.buildDirectory.dir("jpackage-linux-resources")
+val prepareLinuxPackageResources by tasks.registering {
+	val icon = project.file("icons/linux.png").absolutePath.replace("'", "'\\''")
+	val script = linuxPackageResourcesDir.map { it.file("hammer-post-image.sh") }
+	inputs.property("icon", icon)
+	outputs.file(script)
+	doLast {
+		script.get().asFile.writeText("cp '$icon' \"\$JpAppImageDir/opt/hammer/lib/hammer.png\"\n")
+	}
+}
+
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().matching {
+	it.name.startsWith("package") && (it.name.endsWith("Deb") || it.name.endsWith("Rpm"))
+}.configureEach {
+	inputs.files(prepareLinuxPackageResources).withPropertyName("linuxPackageResources")
+	freeArgs.addAll("--resource-dir", linuxPackageResourcesDir.get().asFile.absolutePath)
+	// Compose passes linux.rpmLicenseType to deb builds too, which jpackage 27 rejects.
+	if (name.endsWith("Rpm")) freeArgs.addAll("--linux-rpm-license-type", "MIT")
+}
+
 tasks.matching { it.name == "packageReleasePkg" }.configureEach {
 	dependsOn(signMacAppResources)
+}
+
+// jpackage lists macOS 10.11 as an allowed OS version beside the configured minimum. App Store
+// Connect rejects that (90264): the lowest allowed version must equal LSMinimumSystemVersion.
+// The pkg is rewritten without that entry and signed again with the installer certificate.
+val fixMacPkgMinimumSystemVersion = tasks.register("fixMacPkgMinimumSystemVersion") {
+	group = "macOS"
+	description = "Remove jpackage's macOS 10.11 allowed-os-versions entry from the App Store pkg"
+	// A finalizer runs even when packaging failed, and the output directory may hold an older pkg.
+	onlyIf {
+		val packaging = tasks.named("packageReleasePkg").get().state
+		isAppStoreRelease && org.gradle.internal.os.OperatingSystem.current().isMacOsX &&
+			packaging.executed && packaging.failure == null
+	}
+	val pkgDir = layout.buildDirectory.dir("installers/main-release/pkg")
+	val workDir = layout.buildDirectory.dir("tmp/fixMacPkgMinimumSystemVersion")
+	val installerIdentity = "3rd Party Mac Developer Installer: Adam Brown (8P3G3HT4J5)"
+	val execOps = project.providers
+	doLast {
+		val pkg = pkgDir.get().asFile.listFiles { f -> f.name.endsWith(".pkg") }?.firstOrNull()
+			?: error("No .pkg found in ${pkgDir.get().asFile}")
+		val work = workDir.get().asFile.apply { deleteRecursively(); mkdirs() }
+		val expanded = work.resolve("expanded")
+		execOps.exec { executable = "pkgutil"; args("--expand", pkg.absolutePath, expanded.absolutePath) }.result.get()
+		val distribution = expanded.resolve("Distribution")
+		val original = distribution.readText()
+		val fixed = original.lines().filterNot { it.contains("""<os-version min="10.11"""") }.joinToString("\n")
+		if (fixed == original) {
+			logger.lifecycle("${pkg.name} declares no macOS 10.11 entry, leaving it as built")
+			return@doLast
+		}
+		distribution.writeText(fixed)
+		val unsigned = work.resolve("unsigned.pkg")
+		val signed = work.resolve("signed.pkg")
+		execOps.exec { executable = "pkgutil"; args("--flatten", expanded.absolutePath, unsigned.absolutePath) }.result.get()
+		execOps.exec {
+			executable = "productsign"
+			args("--sign", installerIdentity, unsigned.absolutePath, signed.absolutePath)
+		}.result.get()
+		Files.move(signed.toPath(), pkg.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+		logger.lifecycle("Removed the macOS 10.11 entry from ${pkg.name}")
+	}
+}
+
+tasks.matching { it.name == "packageReleasePkg" }.configureEach {
+	finalizedBy(fixMacPkgMinimumSystemVersion)
 }
 
 // The Developer ID DMG is packaged from the same app image, whose resources jpackage leaves
@@ -565,7 +652,7 @@ tasks.register("packageMsix") {
 		}
 
 		println("Packaging MSIX with makeappx...")
-		val result = project.providers.exec {
+		val pack = project.providers.exec {
 			commandLine(
 				makeappxPath,
 				"pack",
@@ -574,7 +661,8 @@ tasks.register("packageMsix") {
 				"/o"
 			)
 			isIgnoreExitValue = true
-		}.result.get()
+		}
+		val result = pack.result.get()
 
 		if (result.exitValue == 0) {
 			println("✓ MSIX package created successfully!")
@@ -582,7 +670,14 @@ tasks.register("packageMsix") {
 			println("  Size: ${String.format("%.2f MB", outputMsix.length() / 1024.0 / 1024.0)}")
 			println("\nReady for Microsoft Store submission!")
 		} else {
-			throw GradleException("Failed to create MSIX package")
+			// makeappx explains a rejection on stdout or stderr, and exits non-zero without saying more.
+			val topLevel = distributableDir.listFiles()?.map { it.name }?.sorted()?.joinToString(", ")
+			throw GradleException(
+				"Failed to create MSIX package (makeappx exited ${result.exitValue})\n" +
+					"stdout:\n${pack.standardOutput.asText.get().trim()}\n" +
+					"stderr:\n${pack.standardError.asText.get().trim()}\n" +
+					"Package root holds: $topLevel"
+			)
 		}
 	}
 }

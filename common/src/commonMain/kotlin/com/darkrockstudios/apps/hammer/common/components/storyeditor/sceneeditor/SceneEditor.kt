@@ -1,6 +1,7 @@
 package com.darkrockstudios.apps.hammer.common.components.storyeditor.sceneeditor
 
 import com.darkrockstudios.apps.hammer.base.http.ServerEdit
+import com.darkrockstudios.apps.hammer.common.components.nux.ScreenTipsHost
 import com.arkivanov.decompose.value.MutableValue
 import com.arkivanov.decompose.value.Value
 import com.darkrockstudios.apps.hammer.common.components.ComponentToaster
@@ -14,7 +15,7 @@ import com.darkrockstudios.apps.hammer.common.data.globalsettings.GlobalSettings
 import com.darkrockstudios.apps.hammer.common.dependencyinjection.HammerComponent
 import com.darkrockstudios.libs.platformspellchecker.PlatformSpellChecker
 
-interface SceneEditor : HammerComponent, ComponentToaster {
+interface SceneEditor : HammerComponent, ComponentToaster, ScreenTipsHost {
 	val state: Value<State>
 	var lastForceUpdate: MutableValue<Long>
 

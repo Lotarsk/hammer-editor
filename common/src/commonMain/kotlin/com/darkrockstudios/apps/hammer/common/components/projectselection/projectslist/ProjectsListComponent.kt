@@ -1,6 +1,9 @@
 package com.darkrockstudios.apps.hammer.common.components.projectselection.projectslist
 
 import com.darkrockstudios.apps.hammer.base.http.ApiInvitation
+import com.darkrockstudios.apps.hammer.common.components.nux.screenTips
+import com.darkrockstudios.apps.hammer.common.data.nux.NuxHint
+import com.darkrockstudios.apps.hammer.common.data.nux.NuxRepository
 import com.darkrockstudios.apps.hammer.common.data.sync.accountsync.InvitationAnswer
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.decompose.value.Value
@@ -111,6 +114,12 @@ class ProjectsListComponent(
 	private val fileSystem: FileSystem by inject()
 	private val toml: Toml by inject()
 	private val strRes: StrRes by inject()
+	private val nuxRepository: NuxRepository by inject()
+
+	private val tips = screenTips(nuxRepository, TIPS, scope, mainDispatcher)
+	override val offeredHints = tips.offeredHints
+	override fun dismissHint(hint: NuxHint) = tips.dismissHint(hint)
+	override fun turnOffTips() = tips.turnOffTips()
 	private val clock: Clock by inject()
 	private val dataMigrator: DataMigrator by inject()
 	private val accountSyncLock: AccountSyncLock by inject()
@@ -997,3 +1006,5 @@ class ProjectsListComponent(
 		const val PREVIEW_DEBOUNCE_MS = 150L
 	}
 }
+
+private val TIPS = listOf(NuxHint.ProjectListNewGroup)

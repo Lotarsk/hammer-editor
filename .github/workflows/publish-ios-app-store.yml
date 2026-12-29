@@ -15,16 +15,14 @@ on:
         required: false
   workflow_call:
 
-# Serialized against the Mac App Store publish: since iOS moved onto the macOS
-# app record for Universal Purchase, both publishes target the SAME App Store
-# Connect record, and deliver edits record-level App Information (categories,
-# copyright) as well as the per-platform version. A full release tag — one with
-# no `+platform` suffix — starts both in parallel, so they must queue instead.
-# The group name is deliberately constant, not per-tag: two overlapping releases
-# would collide the same way. cancel-in-progress stays false; aborting a publish
-# part-way through a review submission is far worse than waiting for a slot.
+# One queue per platform, so two overlapping releases don't publish the same
+# platform at once. iOS and macOS share an App Store Connect record (Universal
+# Purchase) but run in parallel: the record-level fields deliver writes
+# (copyright, categories) are the same in fastlane/metadata/ios and osx, so keep
+# them that way. cancel-in-progress stays false; aborting a publish part-way
+# through a review submission is far worse than waiting for a slot.
 concurrency:
-  group: app-store-connect
+  group: app-store-connect-ios
   cancel-in-progress: false
 
 jobs:
@@ -34,9 +32,9 @@ jobs:
     # once it exists.
     runs-on: xcode-27
     # Backstop against a hung publish holding an expensive macOS runner for the
-    # 6h default. A healthy release fits well within this; the fastlane build
-    # processing wait is bounded tighter still.
-    timeout-minutes: 120
+    # 6h default. The release archive alone took 62 minutes in 3.12.2 and passed
+    # 120 in 4.0.0; the fastlane build processing wait is bounded tighter still.
+    timeout-minutes: 240
 
     steps:
       - name: Checkout code

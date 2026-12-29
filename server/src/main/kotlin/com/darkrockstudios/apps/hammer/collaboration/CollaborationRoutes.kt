@@ -13,8 +13,8 @@ import com.darkrockstudios.apps.hammer.plugins.ServerUserIdPrincipal
 import com.darkrockstudios.apps.hammer.plugins.USER_AUTH
 import com.darkrockstudios.apps.hammer.utilities.ServerResult
 import com.darkrockstudios.apps.hammer.utilities.parseUuidOrNull
-import com.github.aymanizz.ktori18n.R
-import com.github.aymanizz.ktori18n.t
+import com.darkrockstudios.apps.hammer.plugins.R
+import com.darkrockstudios.apps.hammer.plugins.t
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall

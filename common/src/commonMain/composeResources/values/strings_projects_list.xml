@@ -159,4 +159,7 @@
 	<string name="leave_project_copy_terms_unknown">Then your copy is deleted or kept, as agreed with the owner.</string>
 	<string name="leave_project_reason_label">REASON</string>
 	<string name="leave_project_reason_hint">Required. The owner keeps it in the book's collaboration record.</string>
+
+	<string name="projects_list_tip_new_group_title">Group your projects</string>
+	<string name="projects_list_tip_new_group_body">Open this arrow and choose New group. A project's menu then lets you move it into a group.</string>
 </resources>

@@ -4,10 +4,12 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -28,12 +30,19 @@ import kotlinx.coroutines.launch
 private val FocusFrameWidth = 1.dp
 
 /**
- * Provides [HdIndication] in the current color scheme. Call it inside every `MaterialTheme`,
- * which otherwise resets `LocalIndication` to the plain ripple.
+ * Provides [HdIndication] and an `onSurface` content color in the current color scheme. Call it
+ * inside every `MaterialTheme`, which otherwise resets `LocalIndication` to the plain ripple.
+ * The content color matters outside a `Surface`, where it is otherwise black: the ripple tints
+ * hover with it, so a black one can't be seen on the dark theme.
  */
 @Composable
-fun ProvideHdIndication(content: @Composable () -> Unit) {
-	CompositionLocalProvider(LocalIndication provides HdIndication(MaterialTheme.colorScheme.onSurface), content = content)
+fun ProvideHdThemeLocals(content: @Composable () -> Unit) {
+	val onSurface = MaterialTheme.colorScheme.onSurface
+	CompositionLocalProvider(
+		LocalIndication provides HdIndication(onSurface),
+		LocalContentColor provides onSurface,
+		content = content,
+	)
 }
 
 /**
@@ -49,13 +58,16 @@ internal data class HdIndication(val frameColor: Color) : IndicationNodeFactory 
 
 private class HdIndicationNode(
 	private val interactionSource: InteractionSource,
-	private val frameColor: Color,
-) : DelegatingNode(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+	frameColor: Color,
+) : DelegatingNode() {
 
-	private var focused = false
+	// A DelegatingNode that is itself a DrawModifierNode never dispatches its delegates' draws, so
+	// the frame is a delegate of its own alongside the ripple. Delegated last, it draws over it.
+	private val frame: FocusFrameNode
 
 	init {
 		delegate(ripple().create(interactionSource))
+		frame = delegate(FocusFrameNode(frameColor))
 	}
 
 	override fun onAttach() {
@@ -68,12 +80,22 @@ private class HdIndicationNode(
 					is FocusInteraction.Focus -> focuses += interaction
 					is FocusInteraction.Unfocus -> focuses -= interaction.focus
 				}
-				val now = focuses.isNotEmpty()
-				if (now != focused) {
-					focused = now
-					invalidateDraw()
-				}
+				frame.setFocused(focuses.isNotEmpty())
 			}
+		}
+	}
+}
+
+private class FocusFrameNode(
+	private val frameColor: Color,
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+
+	private var focused = false
+
+	fun setFocused(now: Boolean) {
+		if (now != focused) {
+			focused = now
+			invalidateDraw()
 		}
 	}
 
